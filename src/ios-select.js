@@ -277,6 +277,7 @@
 	const IOSSelect = {
 		dialog: null,
 		activeSelect: null,
+		ignoreNextClick: false,
 
 		init() {
 			this.injectStyles();
@@ -286,33 +287,54 @@
 			window.addEventListener("popstate", () => {
 				if (this.dialog && this.dialog.open) {
 					this.close();
-					
 				}
 			});
 
-			// Event delegation supports selects added dynamically.
+			const handlePointerTrigger = (event) => {
+				const select = event.target.closest("select");
+
+				if (!select || select.disabled || (this.dialog && this.dialog.open)) return;
+
+				// Prevent iOS Safari from opening the native picker or focusing/zooming the element
+				event.preventDefault();
+				event.stopImmediatePropagation();
+
+				// Prevent duplicate trigger from synthesized click after touchstart/pointerdown
+				if (event.type === "touchstart" || event.type === "pointerdown") {
+					this.ignoreNextClick = true;
+					setTimeout(() => {
+						this.ignoreNextClick = false;
+					}, 400);
+				}
+
+				this.open(select);
+			};
+
+			// Capture phase + passive: false is required on iOS 15 to block native UIPickerView
+			document.addEventListener("touchstart", handlePointerTrigger, { capture: true, passive: false });
+			document.addEventListener("pointerdown", handlePointerTrigger, { capture: true, passive: false });
+			document.addEventListener("mousedown", handlePointerTrigger, { capture: true, passive: false });
+
 			document.addEventListener("click", (event) => {
 				const select = event.target.closest("select");
 
 				if (!select || (this.dialog && this.dialog.open)) return;
 
 				event.preventDefault();
+				event.stopImmediatePropagation();
+
+				if (this.ignoreNextClick) {
+					this.ignoreNextClick = false;
+					return;
+				}
+
 				this.open(select);
-			});
-
-			document.addEventListener("mousedown", (event) => {
-				const select = event.target.closest("select");
-
-				if (!select || (this.dialog && this.dialog.open)) return;
-
-				event.preventDefault();
-				this.open(select);
-			});
+			}, { capture: true });
 
 			document.addEventListener("keydown", (event) => {
 				const select = event.target.closest("select");
 
-				if (!select || (this.dialog && this.dialog.open)) return;
+				if (!select || select.disabled || (this.dialog && this.dialog.open)) return;
 
 				if (
 					event.key === "Enter" ||
@@ -323,7 +345,7 @@
 					event.preventDefault();
 					this.open(select);
 				}
-			});
+			}, { capture: true });
 		},
 
 		injectStyles() {
@@ -406,11 +428,16 @@
 			});
 
 			dialog.addEventListener("close", () => {
+				const selectToFocus = this.activeSelect;
 				dialog.style.height = "";
 				searchInput.value = "";
 				this.filterOptions("");
 				this.clearDialog();
 				this.activeSelect = null;
+
+				if (selectToFocus) {
+					selectToFocus.focus({ preventScroll: true });
+				}
 			});
 
 			document.body.prepend(dialog);
@@ -540,7 +567,6 @@
 					);
 
 					this.close();
-					select.focus();
 				});
 
 				container.appendChild(optionButton);
