@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="dark" style="background: black; overflow: hidden; scrollbar-width: none;">
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
@@ -58,6 +58,7 @@
 			--header-bg: #1c1c1e;
 			--header-bg-tp: #28282bB3;
 			--border-color: #54545680; /* --border-color: #38383a; */
+			--highlight: rgba(10, 132, 255, 0.3);
 			--highlight: color-mix(in srgb, var(--primary-color) 30%, transparent);
 			--bookmarked-bg: rgba(255, 214, 10, 0.3); /* iOS Yellow */
 			--playing-bg: rgba(128, 128, 128, 0.15);
@@ -217,7 +218,7 @@
 		/* Toggle Switch */
 		.ios-toggle { position: relative; width: 3em; height: 1.75em; font-size: .95rem; appearance: none; -webkit-appearance: none; background: var(--border-color); outline: none; border-radius: 1em; transition: background var(--dur) var(--ease-out); margin: 0; pointer-events: none; }
 		.ios-toggle::after { content: ''; position: absolute; top: 0.125em; left: 0.125em; width: 1.5em; height: 1.5em; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,0.2); transition: transform var(--dur) var(--ease-out); will-change: transform; }
-		.ios-toggle:checked { background: color-mix(in srgb, var(--primary-color), var(--bg-color) 15%); } /*34c759*/
+		.ios-toggle:checked { background: var(--primary-color); background: color-mix(in srgb, var(--primary-color), var(--bg-color) 15%); } /*34c759*/
 		.ios-toggle:checked::after { transform: translateX(1.25em); }
 
 		/* --- Bible App Views --- */
@@ -308,6 +309,8 @@
 		/* .verse.playing.paused { background-color: var(--playing-bg); } box-shadow: -4px 0 0 0 var(--text-muted); */
 		/* [dir="rtl"] .verse.playing { box-shadow: 4px 0 0 0 var(--primary-color); } */
 		/* [dir="rtl"] .verse.playing.paused { box-shadow: 4px 0 0 0 var(--text-muted); } */
+		.verse.bookmarked { background-color: var(--bookmarked-bg); } /*static fallback*/
+		.verse.selected { background-color: var(--highlight); } /*static fallback*/
 		.verse.selected.bookmarked { background-color: color-mix(in srgb, var(--highlight) 50%, var(--bookmarked-bg) 50%); }
 		.verse.playing.selected { background-color: color-mix(in srgb, var(--playing-bg) 50%, var(--highlight) 50%); }
 		.verse.playing.bookmarked { background-color: color-mix(in srgb, var(--playing-bg) 50%, var(--bookmarked-bg) 50%); }
@@ -1066,9 +1069,9 @@ function isRunningStandalone() {
 			document.referrer.includes('android-app://');
 }
 
-function isIOSDevice() {
-	return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-}
+// function isIOSDevice() {
+// 	return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+// }
 
 function updateDynamicManifest() {
 	// updated to run via requestIdleCallback to eliminate main-thread frame drops during initial rendering.
@@ -1272,7 +1275,7 @@ function init() {
 		// If the app thinks it is playing, but the browser's speech engine has abruptly stopped
 		if (isPlaying && !isPaused && synth && !synth.speaking) {
 			pauseSpeech();
-			showToast("System unable to play audio in background."); // Optional, but helpful for UX
+			showToast("System doesn't support background playback.");
 		}
 	});
 }
@@ -2556,7 +2559,7 @@ function openSettings() {
 
 	if (synth) populateVoices();
 	
-	$('installRowContainer').style.display = (isRunningStandalone() || isIOSDevice()) ? 'none' : 'flex';
+	$('installRowContainer').style.display = isRunningStandalone() ? 'none' : 'flex'; // isIOSDevice
 	openModal('settingsModal', 'modal-settings');
 }
 
