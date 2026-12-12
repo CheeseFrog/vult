@@ -59,7 +59,6 @@
 			--header-bg-tp: #28282bB3;
 			--border-color: #54545680; /* --border-color: #38383a; */
 			--highlight: rgba(10, 132, 255, 0.3);
-			--highlight: color-mix(in srgb, var(--primary-color) 30%, transparent);
 			--bookmarked-bg: rgba(255, 214, 10, 0.3); /* iOS Yellow */
 			--playing-bg: rgba(128, 128, 128, 0.15);
 			--base-sans-serif: '-apple-system', 'BlinkMacSystemFont', 'Helvetica Neue', Arial, sans-serif;
@@ -309,8 +308,6 @@
 		/* .verse.playing.paused { background-color: var(--playing-bg); } box-shadow: -4px 0 0 0 var(--text-muted); */
 		/* [dir="rtl"] .verse.playing { box-shadow: 4px 0 0 0 var(--primary-color); } */
 		/* [dir="rtl"] .verse.playing.paused { box-shadow: 4px 0 0 0 var(--text-muted); } */
-		.verse.bookmarked { background-color: var(--bookmarked-bg); } /*static fallback*/
-		.verse.selected { background-color: var(--highlight); } /*static fallback*/
 		.verse.selected.bookmarked { background-color: color-mix(in srgb, var(--highlight) 50%, var(--bookmarked-bg) 50%); }
 		.verse.playing.selected { background-color: color-mix(in srgb, var(--playing-bg) 50%, var(--highlight) 50%); }
 		.verse.playing.bookmarked { background-color: color-mix(in srgb, var(--playing-bg) 50%, var(--bookmarked-bg) 50%); }
