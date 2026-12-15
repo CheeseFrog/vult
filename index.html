@@ -308,12 +308,14 @@
 		/* .verse.playing.paused { background-color: var(--playing-bg); } box-shadow: -4px 0 0 0 var(--text-muted); */
 		/* [dir="rtl"] .verse.playing { box-shadow: 4px 0 0 0 var(--primary-color); } */
 		/* [dir="rtl"] .verse.playing.paused { box-shadow: 4px 0 0 0 var(--text-muted); } */
-		.verse.selected.bookmarked { background-color: color-mix(in srgb, var(--highlight) 50%, var(--bookmarked-bg) 50%); }
-		.verse.playing.selected { background-color: color-mix(in srgb, var(--playing-bg) 50%, var(--highlight) 50%); }
-		.verse.playing.bookmarked { background-color: color-mix(in srgb, var(--playing-bg) 50%, var(--bookmarked-bg) 50%); }
-		.verse.playing.selected.bookmarked { background-color: color-mix(in srgb, var(--playing-bg) 33%, color-mix(in srgb, var(--highlight) 50%, var(--bookmarked-bg) 50%) 67%); }
+		@supports (color: color-mix(in srgb, red, #000)) {
+			.verse.selected.bookmarked { background-color: color-mix(in srgb, var(--highlight) 50%, var(--bookmarked-bg) 50%); }
+			.verse.playing.selected { background-color: color-mix(in srgb, var(--playing-bg) 50%, var(--highlight) 50%); }
+			.verse.playing.bookmarked { background-color: color-mix(in srgb, var(--playing-bg) 50%, var(--bookmarked-bg) 50%); }
+			.verse.playing.selected.bookmarked { background-color: color-mix(in srgb, var(--playing-bg) 33%, color-mix(in srgb, var(--highlight) 50%, var(--bookmarked-bg) 50%) 67%); }
+		}
 		.verse:has(.comment).selected { contain: none; }
-		.verse:has(.comment) > .verse-num { text-decoration: 2px underline var(--text-muted); text-underline-offset: 4px; }
+		.verse:has(.comment) > .verse-num { text-decoration: underline; text-decoration-color: var(--text-muted); text-decoration-thickness: 2px; text-underline-offset: 4px; }
 		.verse:has(.comment).selected:not(:has(+ .verse.selected)) > .verse-num { text-decoration-color: var(--primary-color); }
 		.verse:has(.comment).selected:not(:has(+ .verse.selected)) { border-radius: var(--radius-sm) var(--radius-sm) 0 var(--radius-sm); }
 		.verse:has(.comment).selected:not(:has(+ .verse.selected)) > .comment { display: block; animation: fadeInStretch var(--dur) var(--ease-out) forwards; transform-origin: top right; }
