@@ -97,7 +97,11 @@ function setupFrameGestures(frame, onSwipeLeft, onSwipeRight, animTargetID = fra
 
 function loadFabigation() {
 	const myFrame = document.getElementById('view-reader');
-	setupFrameGestures(myFrame, () => { nextChapter(); }, () => { prevChapter(); }, 'versesContainer');
+	setupFrameGestures(myFrame, () => {
+		if (typeof nextChapter === 'function') nextChapter();
+		if (typeof nextPage === 'function') nextPage(); }, () => {
+			if (typeof prevChapter === 'function') prevChapter();
+			if (typeof prevPage === 'function') prevPage(); }, 'versesContainer');
 }
 
 if (document.readyState !== "loading") {
