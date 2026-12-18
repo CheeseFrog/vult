@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark" style="background: black; overflow: hidden; scrollbar-width: none;">
+<html lang="en" data-theme="dark" style="overflow: hidden; scrollbar-width: none;">
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
@@ -230,7 +230,7 @@
 		.header-left, .header-right { height: 100%; flex: 1; display: flex; align-items: center; min-width: 0; transition: opacity var(--dur) var(--ease-out); }
 		.header-right { justify-content: flex-end; }
 		.header-btn { background: none; color: var(--primary-color); font-size: 1.1rem; height: 100%; padding: 0 20px; }
-		body:has(#view-home.active) header h1 { font-variant: unicase; letter-spacing: 0.05em; }
+		.unicase { font-variant: unicase; letter-spacing: 0.05em; }
 		.translation-select-wrapper { position: relative; display: flex; align-items: center; color: var(--primary-color); font-weight: 600; font-size: 1.2rem; }
 		#transSelectDisplay { max-width: 30vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 		#transSelectDisplay { background: var(--bg-color); padding: 5px 10px; border-radius: var(--radius-lg); font-size: .9rem; border: 2px solid currentColor; }
@@ -253,7 +253,7 @@
 		body.is-loading .view { opacity: 0.3 !important; pointer-events: none !important; filter: grayscale(100%) !important; }
 
 		/* Grids & Details */
-		.custom-details { padding: 5px 0 15px 0; }
+		.custom-details { padding: 5px 0 15px 0; width: 100%; min-width: 0; }
 		.custom-details:has(.details-wrapper > div:empty) { opacity: 0; pointer-events: none; }
 
 		.details-summary { font-size: 0.95rem; font-weight: 600; letter-spacing: 0.05em; margin-bottom: 15px; cursor: pointer; color: var(--text-color); display: block; position: relative; padding-right: 30px; outline: none; -webkit-tap-highlight-color: transparent; }
@@ -307,7 +307,7 @@
 		.verse::before { content: ''; position: absolute; top: 0; left: -6px; width: 4px; height: 100%; border-radius: var(--radius-sm); pointer-events: none; transition: background-color var(--dur) var(--ease-out); }
 		.verse.playing::before { background-color: var(--primary-color); }
 		.verse.played + .verse.playing::before { animation: fadeDown var(--dur) var(--ease-out) forwards; }
-		[dir="rtl"] .verse.playing ::before { left: auto; right: -6px; }
+		[dir="rtl"] .verse.playing::before { left: auto; right: -6px; }
 		.verse.playing.paused::before { background-color: var(--text-muted); }
 
 		.verse:has(.comment).selected { contain: none; }
@@ -394,7 +394,7 @@
 				<div class="subtitle"><br>— Matt. 18:21-22 (NKJV)</div></i>
 			</div>
 			<div class="welcome-actions">
-				<button class="modal-btn primary" onclick="dismissWelcome(false)">Enter <span style="font-variant: unicase;">vult</span> Bible App</button>
+				<button class="modal-btn primary" onclick="dismissWelcome(false)">Enter <span class="unicase">vult</span> Bible App</button>
 				<button class="modal-btn" onclick="dismissWelcome(true)">Panic Calculator Mode</button>
 			</div>
 			<span class="subtitle" style="font-size: 0.6em;">This screen will not appear again, manage mode in Settings.</span>
@@ -675,7 +675,7 @@
 				</div>
 			</div>
 			
-			<h1 id="headerTitle" onclick='( ()=>{ document.querySelector(".view.active").scrollTo({ top: 0, left: 0, behavior: "smooth" }); })()'>vult</h1>
+			<h1 id="headerTitle" onclick='( ()=>{ document.querySelector(".view.active").scrollTo({ top: 0, left: 0, behavior: "smooth" }); })()'><span class="unicase">vult</span></h1>
 			
 			<div class="header-right">
 				<button class="header-btn" onclick="openSettings()">
@@ -769,7 +769,7 @@
 				<button class="fab fab-panic" id="panicBtn" onclick="triggerPanic()">
 					<span class="panic-symbol">±</span>
 				</button>
-			</div> 
+			</div>
 			
 			<!-- BOTTOM BAR -->
 			<div class="bottom-bar" id="bottomBar">
@@ -886,7 +886,7 @@ function setupLongPress(el, onLongPress, onTap, repeatInterval = null) {
 		hasMoved = false;
 		startX = e.clientX;
 		startY = e.clientY;
-		stop(); 
+		stop();
 
 		pressTimer = setTimeout(() => {
 			if (hasMoved) return; // Extra safety check
@@ -1059,8 +1059,8 @@ let backPressTimer = null;
 	PWA DYNAMIC MANIFEST & INSTALL LOGIC
 ========================================= */
 function isRunningStandalone() {
-	return (window.matchMedia('(display-mode: standalone)').matches) || 
-			(window.navigator.standalone) || 
+	return (window.matchMedia('(display-mode: standalone)').matches) ||
+			(window.navigator.standalone) ||
 			document.referrer.includes('android-app://');
 }
 
@@ -1089,14 +1089,14 @@ function updateDynamicManifest() {
 		ctx.fillStyle = '#ffffff';
 		ctx.font = 'bold 360px -apple-system, sans-serif';
 		ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-		ctx.fillText('±', 256, 276); 
+		ctx.fillText('±', 256, 276);
 		const iconDataUri = canvas.toDataURL('image/png');
 
 		const manifestObj = {
 			name: appName, short_name: appName, start_url: window.location.href, display: "standalone",
-			background_color: "#000000", theme_color: "#000000", 
+			background_color: "#000000", theme_color: "#000000",
 			icons: [
-				{ src: iconDataUri, sizes: "512x512", type: "image/png"},
+				{ src: iconDataUri, sizes: "512x512", type: "image/png" },
 				{ src: iconDataUri, sizes: "512x512", type: "image/png", purpose: "any maskable" }
 			]
 		};
@@ -1349,7 +1349,7 @@ function vib(t = 40) {
 }
 
 function setupAudioControls() {
-	setupLongPress($('playBtn'), 
+	setupLongPress($('playBtn'),
 		() => { cancelSpeech(); playingIndex = -1; vib(); showToast("Playback stopped."); },
 		() => togglePlay()
 	);
@@ -1470,7 +1470,7 @@ function calcInput(val) {
 	if (displayValue === '70×7') { setTimeout(openBibleApp, 200); }
 }
 
-function updateDisplay() { 
+function updateDisplay() {
 	const el = $('calcDisplay');
 	const histEl = $('calcHistory');
 	
@@ -1622,7 +1622,7 @@ async function populateTranslations() {
 	// Attempt to reinstate saved selection, otherwise fall back to KJV variants
 	let exists = Array.from(select.options).some(o => o.value === state.translation);
 	if (exists) {
-		state.translation = state.translation; 
+		state.translation = state.translation;
 	} else {
 		if (state.source === 'bolls') state.translation = 'nkjv';
 		else if (state.source === 'getbible') state.translation = 'akjv'; 
@@ -1936,7 +1936,7 @@ function updateResumeFabVisibility() {
 function renderHome() {
 	cancelSpeech();
 	hideAllViews(); $('view-home').classList.add('active');
-	$('headerTitle').innerText = 'vult';
+	$('headerTitle').innerHTML = '<span class="unicase">vult</span>';
 	$('navBack').style.display = 'none';
 	$('transSelectWrapper').style.display = 'flex';
 	$('bottomBar').classList.remove('visible');
