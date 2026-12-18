@@ -1,16 +1,46 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark" style="background: black; overflow: hidden; scrollbar-width: none;">
+<html lang="en" data-theme="dark" style="overflow: hidden; scrollbar-width: none;">
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 	<meta name="theme-color" content="#000000">
+	<script>
+		// Apply saved/system theme, reader prefs, and welcome state before first paint to prevent flashes
+		(function () {
+			let theme = 'default';
+			let welcomeDismissed = false;
+			let fontFamily = 'var(--base-serif)';
+			let fontSize = 16;
+			try {
+				const raw = localStorage.getItem('ottify_state');
+				if (raw) {
+					const s = JSON.parse(raw);
+					if (s && s.theme) theme = s.theme;
+					if (s && s.welcomeDismissed) welcomeDismissed = true;
+					if (s && s.fontFamily) fontFamily = s.fontFamily;
+					if (s && typeof s.fontSize === 'number') fontSize = s.fontSize;
+				}
+			} catch (e) {}
+			const applied = theme === 'default'
+				? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+				: theme;
+			const root = document.documentElement;
+			root.setAttribute('data-theme', applied);
+			root.style.backgroundColor = applied === 'dark' ? '#000000' : '#f2f2f7';
+			root.style.setProperty('--reader-font-family', fontFamily);
+			root.style.setProperty('--reader-font-size', fontSize + 'px');
+			if (welcomeDismissed) root.classList.add('welcome-dismissed');
+			const metaTheme = document.querySelector('meta[name="theme-color"]');
+			if (metaTheme) metaTheme.setAttribute('content', applied === 'dark' ? '#1c1c1e' : '#f8f8f8');
+		})();
+	</script>
 	<!-- iOS PWA Capabilities -->
 	<meta name="apple-mobile-web-app-capable" content="yes">
 	<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 	<meta name="apple-mobile-web-app-title" content="Ottify">
 	<meta name="referrer" content="no-referrer">
 	<link rel="apple-touch-icon" href="src/icon-512.png">
-	<title>ottify</title>
+	<title>Ottify</title>
 	<link rel="icon" href="src/icon-512.png" />
 	<!-- Dynamic and Static Web Manifest Link -->
 	<link rel="manifest" id="dynamicManifest" href="./manifest.json">
@@ -18,16 +48,16 @@
 	<link rel="preload" href="src/MSR.woff2" as="font" type="font/woff2" crossorigin>
 	<link href="src/MSR.css" onerror="this.onerror=null; this.href='https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0'" rel="stylesheet" />
 	<!-- Retained vult UI & TTS Polyfill Scripts -->
-	<script src="src/ios-select.js" onerror="this.onerror=null;"></script>
-	<script src="src/fabigation-mod.js" onerror="this.onerror=null;"></script>
-	<script src="src/gTTS-polyfill.js" onerror="this.onerror=null;"></script>
+	<script src="src/ios-select.js"></script>
+	<script src="src/fabigation-mod.js"></script>
+	<script src="src/gTTS-polyfill.js"></script>
 	<!-- OCR Engines (Tesseract.js & Scribe.js) & Drag-and-Drop (Sortable.js); heic2any is lazy-loaded on demand -->
-	<script src="https://cdn.jsdelivr.net/npm/tesseract.js@6/dist/tesseract.min.js"></script>
+	<script src="src/tesseract.min.js" onerror='this.onerror=null; this.src="https://cdn.jsdelivr.net/npm/tesseract.js@latest/dist/tesseract.min.js"'></script>
 	<script type="module">
 		import scribe from 'https://cdn.jsdelivr.net/npm/scribe.js-ocr@latest/scribe.js';
 		window.scribe = scribe;
 	</script>
-	<script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
+	<script src="./src/Sortable.min.js" onerror='this.onerror=null; this.src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"'></script>
 	<style>
 		:root {
 			/* Animation & Transition Variables */
@@ -103,6 +133,84 @@
 		.text-primary { color: var(--primary-color); }
 
 		/* =========================================
+			WELCOME SCREEN (Reintroduced from vult)
+		========================================= */
+		#app-welcome {
+			position: fixed;
+			inset: 0;
+			width: 100dvw;
+			height: 100dvh;
+			z-index: 100;
+			background-color: var(--bg-color);
+			color: var(--text-color);
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			padding: 32px 24px;
+			text-align: center;
+			overflow-y: auto;
+			transition: opacity var(--dur) var(--ease-out), transform var(--dur) var(--ease-out), visibility 0s linear var(--dur);
+		}
+		html.welcome-dismissed #app-welcome {
+			display: none !important;
+		}
+		#app-welcome.hidden {
+			opacity: 0;
+			transform: scale(1.03);
+			pointer-events: none;
+			visibility: hidden;
+		}
+		.welcome-content {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			width: 100%;
+			max-width: 380px;
+			animation: fadeUp var(--dur) var(--ease-out) forwards;
+		}
+		.welcome-logo {
+			width: 96px;
+			height: 96px;
+			border-radius: 24px;
+			background: var(--surface-color);
+			border: 1px solid var(--border-color);
+			box-shadow: var(--shadow);
+			color: var(--text-color);
+			font-size: 3.5rem;
+			font-weight: 700;
+			line-height: 1;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			margin-bottom: 24px;
+		}
+		.welcome-title {
+			font-size: 1.75rem;
+			font-weight: 600;
+			font-variant: unicase;
+			letter-spacing: 0.06em;
+			margin-bottom: 14px;
+			color: var(--text-color);
+		}
+		.welcome-text {
+			font-size: 0.95rem;
+			line-height: 1.6;
+			color: var(--text-muted);
+			margin-bottom: 8px;
+		}
+		.welcome-btn {
+			max-width: 280px;
+			margin-top: 24px;
+		}
+		@media (orientation: landscape) and (max-height: 500px) {
+			#app-welcome { padding: 20px 24px; }
+			.welcome-logo { width: 72px; height: 72px; font-size: 2.6rem; border-radius: 18px; margin-bottom: 14px; }
+			.welcome-title { font-size: 1.4rem; margin-bottom: 8px; }
+			.welcome-btn { margin-top: 16px; }
+		}
+
+		/* =========================================
 			SHARED CSS UTILITY & LAYOUT GROUPS
 		========================================= */
 		#app-main { position: absolute; top: 0; left: 0; display: flex; flex-direction: column; z-index: var(--z-sticky); background-color: var(--bg-color); }
@@ -117,7 +225,7 @@
 		.entry-item, .bookmark-item { border: 1px solid var(--border-color); border-radius: var(--radius-sm); cursor: pointer; transition: background var(--dur) var(--ease-out), border-color 0.15s ease, box-shadow 0.15s ease; }
 		.ios-select-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; appearance: none; -webkit-appearance: none; z-index: var(--z-floating); }
 
-		header, .bottom-components, .view, dialog, .verses-container, .ios-toggle, .loading-bar, .loading-bar::before, .details-summary, .custom-details, .details-wrapper, .fab, .fab-resume, .bb-btn, .toast, .drag-delete-bin {
+		header, .bottom-components, .view, dialog, .verses-container, .ios-toggle, .loading-bar, .loading-bar::before, .details-summary, .custom-details, .details-wrapper, .fab, .fab-resume, .bb-btn, .toast, .drag-delete-bin, #app-welcome, .welcome-content {
 			will-change: transform, opacity;
 			backface-visibility: hidden;
 			transform-origin: top center;
@@ -207,22 +315,30 @@
 		.header-left, .header-right { height: 100%; flex: 1; display: flex; align-items: center; min-width: 0; transition: opacity var(--dur) var(--ease-out); }
 		.header-right { justify-content: flex-end; }
 		.header-btn { background: none; color: var(--primary-color); font-size: 1.1rem; height: 100%; padding: 0 20px; }
-		body:has(#view-home.active) header h1 { font-variant: unicase; letter-spacing: 0.05em; }
+		.unicase { font-variant: unicase; letter-spacing: 0.05em; }
 
 		/* Minified State Classes */
 		header.minified { height: 1.85rem; }
 		header.minified h1 { font-size: 0.95rem; }
+		header.minified ~ #bottomComponents:has(.play-btn[style*="--progress-angle: 0deg"]):not(:has(.selection-fabs.visible)) #primaryFabBtn,
 		header.minified .header-left, header.minified .header-right { opacity: 0; pointer-events: none; }
 		header.minified ~ #bottomComponents:has(.play-btn[style*="display: none"]),
 		header.minified ~ #bottomComponents:has(.play-btn[style*="--progress-angle: 0deg"]):not(:has(.selection-fabs.visible)) { transform: translateY(var(--bottom-bar-height)); }
-
-		/* Loading Bar */
+		
+		/* Loading Bar & Smooth Initialization Hold */
+		.material-symbols-rounded { transition: opacity 0.2s ease; }
 		.loading-bar { position: absolute; bottom: -1px; left: 0; width: 100%; height: 3px; background-color: var(--surface-color-active); overflow: hidden; z-index: var(--z-floating); transition: opacity var(--dur) var(--ease-out), visibility 0s var(--dur) ease-in-out; }
 		.loading-bar::before { content: ''; position: absolute; top: 0; left: 0; width: 50%; height: 100%; background-color: var(--primary-color); transform-origin: left center; animation: loadingBarAnim 1s infinite ease-in-out; will-change: transform; }
 		@keyframes loadingBarAnim { 0% { transform: translateX(-100%) scaleX(1); } 50% { transform: translateX(50%) scaleX(1.6); } 100% { transform: translateX(200%) scaleX(1); } }
 		body:not(.is-loading) .loading-bar { opacity: 0; visibility: hidden; }
 		body:not(.is-loading) .loading-bar::before { animation-play-state: paused; }
 		body.is-loading .view { opacity: 0.3 !important; pointer-events: none !important; filter: grayscale(100%) !important; }
+		body.is-initializing .view,
+		body.is-initializing #bottomComponents { opacity: 0 !important; pointer-events: none !important; }
+		body.is-initializing .view.active,
+		body.is-initializing .page-transition .verses-container,
+		body.is-initializing .custom-details { animation: none !important; }
+		body.is-initializing .material-symbols-rounded { opacity: 0; }
 
 		/* Accordions & Entry Lists (Books, Pages, Bookmarks) */
 		.custom-details { padding: 5px 0 15px 0; width: 100%; min-width: 0; }
@@ -248,8 +364,8 @@
 		.bookmark-text { font-size: 0.85em; color: var(--text-muted); max-width: 100%; }
 
 		@media (orientation: landscape), (min-width: 700px) {
-			.entry-list, .bookmark-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-			.entry-list .subtitle, .bookmark-list .subtitle { grid-column: 1 / -1; }
+			.entry-list:has(> :nth-child(2)), .bookmark-list:has(> :nth-child(2)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+			.entry-list:has(> :nth-child(2)) .subtitle, .bookmark-list:has(> :nth-child(2)) .subtitle { grid-column: 1 / -1; }
 		}
 
 		/* Floating Drag-to-Delete Bin Atop Header */
@@ -260,13 +376,11 @@
 			transform: translateX(-50%) translateY(-130%);
 			width: min(calc(100% - 24px), 480px);
 			height: calc(var(--header-height) - 12px);
-			border-radius: var(--radius-md);
-			background: rgba(255, 66, 69, 0.2);
-			background: color-mix(in srgb, var(--danger-color) 18%, var(--header-bg));
-			border: 1.5px dashed var(--danger-color);
+			border-radius: var(--radius-lg);
+			background: color-mix(in srgb, var(--danger-color) 18%, var(--header-bg)) border-box;
+			border: 2px dotted var(--danger-color);
 			color: var(--danger-color);
 			box-shadow: var(--shadow);
-			backdrop-filter: blur(12px) saturate(160%);
 			display: flex;
 			align-items: center;
 			justify-content: center;
@@ -284,20 +398,20 @@
 		}
 		.drag-delete-bin.drag-over {
 			background: var(--danger-color);
-			border-style: solid;
+			/* border-style: solid; */
 			color: #ffffff;
-			transform: translateX(-50%) translateY(0) scale(1.03);
-			box-shadow: 0 6px 20px rgba(255, 66, 69, 0.45);
+			/* transform: translateX(-50%) translateY(0) scale(1.03); */
+			/* box-shadow: 0 6px 20px rgba(255, 66, 69, 0.45); */
 		}
 
 		/* Drag-and-Drop Reorder & Merge Visual Indicators (Zero Layout Shift / No Jiggle) */
-		:is(.entry-item, .bookmark-item).is-drag-source { opacity: 0.4; }
-		.sortable-fallback { opacity: 0.92 !important; box-shadow: 0 10px 28px rgba(0,0,0,0.35) !important; transform: scale(1.02); z-index: 120 !important; pointer-events: none !important; }
+		:is(.entry-item, .bookmark-item).is-drag-source { opacity: 0.1; }
+		.sortable-fallback { opacity: 0.92 !important; box-shadow: 0 10px 28px rgba(0,0,0,0.35) !important; transform: scale(1); z-index: 120 !important; pointer-events: none !important; }
 		:is(.entry-item, .bookmark-item).drop-merge-target {
-			background: rgba(10, 132, 255, 0.18) !important;
-			background: color-mix(in srgb, var(--primary-color) 18%, var(--surface-color)) !important;
+			background: var(--highlight) !important;
+			/* background: color-mix(in srgb, var(--primary-color) 18%, var(--surface-color)) !important; */
 			border-color: var(--primary-color) !important;
-			box-shadow: 0 0 0 2px var(--primary-color);
+			transform: scale(0.98);
 		}
 		:is(.entry-item, .bookmark-item).drop-line-before::before,
 		:is(.entry-item, .bookmark-item).drop-line-after::after {
@@ -305,10 +419,11 @@
 			position: absolute;
 			left: 4px;
 			right: 4px;
-			height: 3px;
+			height: 2px;
 			background: var(--primary-color);
-			border-radius: 3px;
-			box-shadow: 0 0 8px var(--primary-color);
+			border-radius: 2px;
+			border: 0;
+			/* box-shadow: 0 0 8px var(--primary-color); */
 			pointer-events: none;
 			z-index: var(--z-floating);
 		}
@@ -317,12 +432,12 @@
 
 		/* Upload Modal Dropzone & Form Controls */
 		.upload-dropzone {
-			border: 2px dashed var(--border-color);
+			border: 2px dotted var(--border-color);
 			border-radius: var(--radius-md);
 			padding: 28px 16px;
 			text-align: center;
 			cursor: pointer;
-			background: var(--bg-color);
+			background: var(--surface-color) padding-box;
 			transition: border-color 0.2s ease, background 0.2s ease;
 			display: flex;
 			flex-direction: column;
@@ -416,7 +531,7 @@
 			display: flex;
 			align-items: center;
 			justify-content: center;
-			gap: 6px;
+			gap: 4px;
 			margin-bottom: 20px;
 			padding: 0 7px;
 			font-family: var(--reader-font-family);
@@ -433,9 +548,7 @@
 		.edit-subtitle-input {
 			flex: 0 1 auto;
 			field-sizing: content;
-			min-width: 110px;
 			max-width: 100%;
-			padding: 0 2px;
 			margin: 0;
 			border: none;
 			border-radius: 0;
@@ -463,7 +576,7 @@
 			flex: 1;
 			width: 100%;
 			min-height: 0;
-			padding: 4px 7px calc(var(--fab-size) + 20px);
+			padding: 4px 7px calc(var(--fab-size)*2 + 20px);
 			margin: 0;
 			border: none;
 			border-radius: var(--radius-sm);
@@ -535,7 +648,7 @@
 		.toast.animate { animation: toastAnim 2s ease forwards; }
 	</style>
 </head>
-<body>
+<body class="is-loading is-initializing">
 
 	<!-- TOAST NOTIFICATION -->
 	<div id="toastMsg" class="toast">Go back again to exit</div>
@@ -760,6 +873,18 @@
 
 	<div id="customBackdrop"></div>
 
+	<!-- WELCOME SCREEN -->
+	<div id="app-welcome">
+		<div class="welcome-content">
+			<div class="welcome-logo" aria-hidden="true">O</div>
+			<h2 class="welcome-title">ottify</h2>
+			<p class="welcome-text">
+				Turn photos of pages into a clean, readable library. Scan images with built-in OCR, organize books and pages with drag-and-drop, bookmark passages, and listen hands-free with read-aloud playback. Everything stays stored privately on your device.
+			</p>
+			<button type="button" class="modal-btn primary welcome-btn" onclick="dismissWelcome()">Get Started</button>
+		</div>
+	</div>
+
 	<!-- MAIN APP (OTTIFY) -->
 	<div id="app-main">
 		<header>
@@ -769,7 +894,7 @@
 				</button>
 			</div>
 
-			<h1 id="headerTitle">ottify</h1>
+			<h1 id="headerTitle"><span class="unicase">ottify</span></h1>
 
 			<div class="header-right">
 				<button class="header-btn" onclick="openSettings()">
@@ -780,7 +905,7 @@
 		</header>
 
 		<!-- HOME VIEW (Library: Books Accordion + Global Bookmarks) -->
-		<div class="view active" id="view-home">
+		<div class="view" id="view-home">
 			<div id="booksDetails" class="custom-details">
 				<input type="checkbox" id="booksToggle" class="details-checkbox" checked>
 				<label for="booksToggle" id="booksSummary" class="details-summary">BOOKS</label>
@@ -843,7 +968,7 @@
 				</div>
 
 				<!-- PRIMARY RIGHT FAB (+ in Home/Pages, Edit/Save in Reader) -->
-				<button class="fab fab-primary visible" id="primaryFabBtn" onclick="handlePrimaryFabClick()">
+				<button class="fab fab-primary" id="primaryFabBtn" onclick="handlePrimaryFabClick()">
 					<span class="material-symbols-rounded" id="primaryFabIcon">add</span>
 				</button>
 			</div>
@@ -1044,8 +1169,8 @@ function parsePageSentences(cleanedText) {
 
 	const paragraphs = cleanedText.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
 	paragraphs.forEach((para, pIdx) => {
-		// Split into sentences separated by periods (keeping trailing quotes/brackets with the sentence)
-		const parts = para.match(/[^.]+(?:\.+["'”’)\]]*)?|.+$/g) || [para];
+		// Split only when period(s) (with optional trailing quotes/brackets) precede whitespace or end of paragraph
+		const parts = para.match(/(?:[^.]|\.(?!["'”’)\]]*(?:\s|$)))+(?:\.+["'”’)\]]*)?/g) || [para]; // const parts = para.split(/(?<=\.+["'”’)\]]*)\s+/);
 		parts.forEach(part => {
 			const s = part.trim();
 			if (s) sentences.push(s);
@@ -1071,6 +1196,7 @@ let state = {
 	pitch: 1,
 	ocrEngine: 'tesseract',
 	resumeOnLoad: true,
+	welcomeDismissed: false,
 	books: [],
 	bookmarks: [],
 	recentLocations: []
@@ -1082,6 +1208,7 @@ let currentPageSentences = [null];
 let playingIndex = -1;
 let selectedVerses = new Set();
 let isEditingPage = false;
+let hasRevealedApp = false;
 
 // Inline header book title rename state
 let isRenamingBookTitle = false;
@@ -1274,8 +1401,79 @@ window.onpopstate = function () {
 };
 
 /* =========================================
-	INITIALIZATION
+	INITIALIZATION & WELCOME SCREEN
 ========================================= */
+function waitForFontsReady(timeoutMs = 1200) {
+	if (!document.fonts || !document.fonts.ready) return Promise.resolve();
+	return Promise.race([
+		document.fonts.ready.catch(() => {}),
+		new Promise(resolve => setTimeout(resolve, timeoutMs))
+	]);
+}
+
+function revealApp() {
+	if (hasRevealedApp) return;
+	hasRevealedApp = true;
+	// Double rAF ensures the populated DOM paints before fadeUp animations begin
+	requestAnimationFrame(() => {
+		requestAnimationFrame(() => {
+			document.body.classList.remove('is-initializing', 'is-loading');
+		});
+	});
+}
+
+function waitForFontsAndReveal() {
+	waitForFontsReady(1200).then(() => {
+		revealApp();
+	});
+}
+
+function dismissWelcome() {
+	const welcome = $('app-welcome');
+	if (!welcome) return;
+	state.welcomeDismissed = true;
+	saveState();
+	welcome.classList.add('hidden');
+	waitForFontsAndReveal();
+	setTimeout(() => {
+		document.documentElement.classList.add('welcome-dismissed');
+	}, 420);
+}
+
+// Re-attach Sortable if a local script failed and its CDN fallback finished after DOMContentLoaded
+function attachMissingSortables() {
+	if (typeof Sortable === 'undefined') return;
+	if (activeView === 'home') {
+		if (!booksSortable && state.books.length > 0) {
+			booksSortable = initDragAndDrop($('booksList'), state.books, {
+				draggable: '.entry-item',
+				itemLabel: 'book',
+				onReorder: (fromIdx, toIdx) => reorderBooks(fromIdx, toIdx),
+				onMerge: (srcIdx, targetIdx) => mergeBooks(srcIdx, targetIdx),
+				onDelete: (idx) => deleteBook(idx)
+			});
+		}
+		if (!bookmarksSortable && state.bookmarks.length > 0) {
+			renderBookmarksList();
+		}
+	} else if (activeView === 'pages' && currentBookId) {
+		const book = getCurrentBook();
+		if (!book) return;
+		if (!pagesSortable && book.pages.length > 0) {
+			pagesSortable = initDragAndDrop($('pagesList'), book.pages, {
+				draggable: '.entry-item',
+				itemLabel: 'page',
+				onReorder: (fromIdx, toIdx) => reorderPages(book.id, fromIdx, toIdx),
+				onMerge: (srcIdx, targetIdx) => mergePages(book.id, srcIdx, targetIdx),
+				onDelete: (idx) => deletePage(book.id, idx)
+			});
+		}
+		if (!bookBookmarksSortable && state.bookmarks.some(bm => bm.bookId === book.id)) {
+			renderBookBookmarksList(book.id);
+		}
+	}
+}
+
 function init() {
 	if ('serviceWorker' in navigator) {
 		navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -1333,6 +1531,10 @@ function init() {
 			showToast("System doesn't support background playback.");
 		}
 	});
+
+	if (state.welcomeDismissed) {
+		waitForFontsAndReveal();
+	}
 }
 
 function setupDialogDismiss() {
@@ -1534,7 +1736,7 @@ function finishBookTitleRename(shouldSave) {
 	titleEl.classList.remove('renaming');
 
 	if (!book) {
-		titleEl.innerText = 'ottify';
+		titleEl.innerHTML = '<span class="unicase">ottify</span>';
 		return;
 	}
 
@@ -1612,27 +1814,43 @@ function loadHeic2Any() {
 	if (typeof window.heic2any === 'function') return Promise.resolve(window.heic2any);
 	if (heic2AnyPromise) return heic2AnyPromise;
 
+	const cdnSrc = 'https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js';
+
 	heic2AnyPromise = new Promise((resolve, reject) => {
-		const script = document.createElement('script');
-		script.src = 'https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js';
-		script.async = true;
-		script.onload = () => {
-			if (typeof window.heic2any === 'function') {
-				resolve(window.heic2any);
-			} else {
-				heic2AnyPromise = null;
-				reject(new Error('heic2any failed to initialize.'));
-			}
+		const tryLoad = (src, isFallback) => {
+			// Create a fresh script node for fallback since changing src on an errored script is ignored
+			const script = document.createElement('script');
+			script.src = src;
+			script.async = true;
+			script.onload = () => {
+				if (typeof window.heic2any === 'function') {
+					resolve(window.heic2any);
+				} else if (!isFallback) {
+					script.remove();
+					tryLoad(cdnSrc, true);
+				} else {
+					heic2AnyPromise = null;
+					reject(new Error('heic2any failed to initialize.'));
+				}
+			};
+			script.onerror = () => {
+				script.remove();
+				if (!isFallback) {
+					tryLoad(cdnSrc, true);
+				} else {
+					heic2AnyPromise = null;
+					reject(new Error('Could not load HEIC converter library.'));
+				}
+			};
+			document.head.appendChild(script);
 		};
-		script.onerror = () => {
-			heic2AnyPromise = null;
-			reject(new Error('Could not load HEIC converter library.'));
-		};
-		document.head.appendChild(script);
+
+		tryLoad('./src/heic2any.min.js', false);
 	});
 
 	return heic2AnyPromise;
 }
+
 
 async function decodeAndEncodeViaCanvas(blob, targetMime = 'image/jpeg', quality = 0.92, maxDimension = 3200) {
 	let source = null;
@@ -2175,7 +2393,7 @@ function setDeleteBinState(visible, isOver = false, itemLabel = 'item') {
 	bin.setAttribute('aria-hidden', (!visible).toString());
 
 	if (icon) icon.innerText = isOver ? 'delete_forever' : 'delete';
-	if (label) label.innerText = isOver ? `Release to delete ${itemLabel}` : `Drop to delete ${itemLabel}`;
+	// if (label) label.innerText = isOver ? `Release to delete ${itemLabel}` : `Drop to delete ${itemLabel}`;
 }
 
 // Reusable Sortable.js wrapper for books, pages, and bookmarks (zero layout shift)
@@ -2607,7 +2825,7 @@ function renderHome() {
 
 	hideAllViews();
 	$('view-home').classList.add('active');
-	$('headerTitle').innerText = 'ottify';
+	$('headerTitle').innerHTML = '<span class="unicase">ottify</span>';
 	$('navBack').style.display = 'none';
 	$('bottomBar').classList.remove('visible');
 
@@ -3272,232 +3490,181 @@ function nextPage(autoPlay = false) {
 }
 
 /* =========================================
-	SETTINGS & THEMING
+	SETTINGS, THEME, VOICES & DATA MANAGEMENT
 ========================================= */
-const bindSetting = (id, stateKey, displayId = null, extraAction = null) => {
-	$(id).addEventListener('change', (e) => {
-		const val = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
-		state[stateKey] = val;
-		if (displayId) syncSelectDisplay(e.target, $(displayId));
-		if (extraAction) extraAction(val);
-		saveState();
-	});
-};
-
-bindSetting('setTheme', 'theme', 'themeDisplay', applySettings);
-bindSetting('setFontFam', 'fontFamily', 'fontFamDisplay', applySettings);
-bindSetting('setVoice', 'voiceURI', 'voiceDisplay');
-bindSetting('setOcrEngine', 'ocrEngine', 'ocrEngineDisplay');
-bindSetting('setResumeOnLoad', 'resumeOnLoad');
-
 function openSettings() {
-	const hydrate = (id, stateVal, dispId) => {
-		const el = $(id);
-		if (el.type === 'checkbox') el.checked = stateVal;
-		else el.value = stateVal;
-		if (dispId) syncSelectDisplay(el, $(dispId));
-	};
-
-	hydrate('setTheme', state.theme, 'themeDisplay');
-	hydrate('setFontFam', state.fontFamily, 'fontFamDisplay');
-	hydrate('setOcrEngine', state.ocrEngine, 'ocrEngineDisplay');
-	hydrate('setResumeOnLoad', state.resumeOnLoad);
-
-	$('fontSizeDisplay').innerText = state.fontSize;
-	$('rateDisplay').innerText = state.rate.toFixed(1);
-	$('pitchDisplay').innerText = state.pitch.toFixed(1);
-
-	if (synth) populateVoices();
-
-	$('installRowContainer').style.display = isRunningStandalone() ? 'none' : 'flex';
+	syncSettingsUI();
+	if (isRunningStandalone()) {
+		$('installRowContainer').style.display = 'none';
+	}
 	openModal('settingsModal', 'modal-settings');
 }
 
-function changeFontSize(delta) {
-	const newVal = state.fontSize + delta;
-	if (newVal >= 12 && newVal <= 32) {
-		state.fontSize = newVal;
-		$('fontSizeDisplay').innerText = state.fontSize;
-		applySettings();
-		saveState();
-	}
-}
+function syncSettingsUI() {
+	$('setTheme').value = state.theme;
+	syncSelectDisplay($('setTheme'), $('themeDisplay'));
 
-function changeSpeechRate(delta) {
-	const newVal = +(state.rate + delta).toFixed(1);
-	if (newVal >= 0.5 && newVal <= 2.0) {
-		state.rate = newVal;
-		$('rateDisplay').innerText = state.rate.toFixed(1);
-		saveState();
-	}
-	if (currentUtterance) currentUtterance.rate = state.rate;
-}
+	$('setFontFam').value = state.fontFamily;
+	syncSelectDisplay($('setFontFam'), $('fontFamDisplay'));
 
-function changeSpeechPitch(delta) {
-	const newVal = +(state.pitch + delta).toFixed(1);
-	if (newVal >= 0.1 && newVal <= 2.0) {
-		state.pitch = newVal;
-		$('pitchDisplay').innerText = state.pitch.toFixed(1);
-		saveState();
+	$('fontSizeDisplay').innerText = state.fontSize;
+	$('rateDisplay').innerText = Number(state.rate).toFixed(1);
+	$('pitchDisplay').innerText = Number(state.pitch).toFixed(1);
+
+	$('setResumeOnLoad').checked = !!state.resumeOnLoad;
+
+	$('setOcrEngine').value = state.ocrEngine || 'tesseract';
+	syncSelectDisplay($('setOcrEngine'), $('ocrEngineDisplay'));
+
+	if (synth) {
+		$('setVoice').value = state.voiceURI || '';
+		syncSelectDisplay($('setVoice'), $('voiceDisplay'));
 	}
-	if (currentUtterance) currentUtterance.pitch = state.pitch;
 }
 
 function applySettings() {
-	let appliedTheme = state.theme;
-	if (appliedTheme === 'default') {
-		appliedTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-	}
-	document.documentElement.setAttribute('data-theme', appliedTheme);
-	document.querySelector('meta[name="theme-color"]').setAttribute('content', appliedTheme === 'dark' ? '#1c1c1e' : '#f8f8f8');
-	document.documentElement.style.setProperty('--reader-font-family', state.fontFamily);
-	document.documentElement.style.setProperty('--reader-font-size', state.fontSize + 'px');
+	const applied = state.theme === 'default'
+		? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+		: state.theme;
+
+	const root = document.documentElement;
+	root.setAttribute('data-theme', applied);
+	root.style.backgroundColor = applied === 'dark' ? '#000000' : '#f2f2f7';
+	root.style.setProperty('--reader-font-family', state.fontFamily);
+	root.style.setProperty('--reader-font-size', `${state.fontSize}px`);
+
+	const metaTheme = document.querySelector('meta[name="theme-color"]');
+	if (metaTheme) metaTheme.setAttribute('content', applied === 'dark' ? '#1c1c1e' : '#f8f8f8');
+
+	syncSettingsUI();
 }
 
-window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-	if (state.theme === 'default') applySettings();
-});
+function changeFontSize(delta) {
+	state.fontSize = Math.max(12, Math.min(32, state.fontSize + delta));
+	saveState();
+	applySettings();
+}
+
+function changeSpeechRate(delta) {
+	state.rate = Math.max(0.5, Math.min(2.0, Math.round((state.rate + delta) * 10) / 10));
+	saveState();
+	$('rateDisplay').innerText = state.rate.toFixed(1);
+}
+
+function changeSpeechPitch(delta) {
+	state.pitch = Math.max(0.5, Math.min(2.0, Math.round((state.pitch + delta) * 10) / 10));
+	saveState();
+	$('pitchDisplay').innerText = state.pitch.toFixed(1);
+}
 
 function populateVoices() {
 	if (!synth) return;
-	voices = synth.getVoices();
-	const select = $('setVoice');
-	select.innerHTML = '';
-
-	createEl('option', { value: '', innerText: 'Default' }, select);
-
-	const groups = {};
-	voices.forEach(v => {
-		if (!groups[v.lang.split("-")[0]]) {
-			select.appendChild(document.createElement('hr'));
-			groups[v.lang.split("-")[0]] = true;
-		}
-		createEl('option', { value: v.voiceURI, innerText: `${v.name} ${v.lang}` }, select);
-	});
-
-	if (state.voiceURI && voices.some(v => v.voiceURI === state.voiceURI)) {
-		select.value = state.voiceURI;
-	} else {
-		select.value = '';
-	}
-
-	syncSelectDisplay(select, $('voiceDisplay'));
+	const load = () => {
+		voices = synth.getVoices();
+		const select = $('setVoice');
+		if (!select) return;
+		select.innerHTML = '';
+		createEl('option', { value: '', innerText: 'Default' }, select);
+		voices.forEach(v => {
+			createEl('option', { value: v.voiceURI, innerText: `${v.name} (${v.lang})` }, select);
+		});
+		select.value = state.voiceURI || '';
+		syncSelectDisplay(select, $('voiceDisplay'));
+	};
+	load();
+	if (synth.onvoiceschanged !== undefined) synth.onvoiceschanged = load;
 }
 
-if (synth && synth.onvoiceschanged !== undefined) synth.onvoiceschanged = populateVoices;
+$('setTheme').addEventListener('change', (e) => {
+	state.theme = e.target.value;
+	saveState();
+	applySettings();
+});
 
-/* =========================================
-	ADVANCED: EXPORT, IMPORT, SHARE & RESET
-========================================= */
+$('setFontFam').addEventListener('change', (e) => {
+	state.fontFamily = e.target.value;
+	saveState();
+	applySettings();
+});
+
+$('setVoice').addEventListener('change', (e) => {
+	state.voiceURI = e.target.value;
+	saveState();
+	syncSelectDisplay(e.target, $('voiceDisplay'));
+});
+
+$('setResumeOnLoad').addEventListener('change', (e) => {
+	state.resumeOnLoad = e.target.checked;
+	saveState();
+});
+
+$('setOcrEngine').addEventListener('change', (e) => {
+	state.ocrEngine = e.target.value;
+	saveState();
+	syncSelectDisplay(e.target, $('ocrEngineDisplay'));
+});
+
+if (window.matchMedia) {
+	window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+		if (state.theme === 'default') applySettings();
+	});
+}
+
 function exportData() {
-	if (state.books.length === 0 && state.bookmarks.length === 0) {
-		showToast("Nothing to export.");
-		return;
-	}
-	const payload = {
-		app: 'ottify',
-		version: 1,
-		books: state.books,
-		bookmarks: state.bookmarks
-	};
-	const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+	const dataStr = JSON.stringify(state, null, '\t');
+	const blob = new Blob([dataStr], { type: 'application/json' });
 	const url = URL.createObjectURL(blob);
-	const title = "ottify_export_" + new Date().toISOString().slice(0, 10) + ".json";
-
-	const dlAnchorElem = createEl('a', { href: url, download: title });
-	dlAnchorElem.click();
-
-	showToast("Exported: " + title);
-	setTimeout(() => URL.revokeObjectURL(url), 1000);
+	const a = createEl('a', { href: url, download: `ottify-backup-${formatDateDDMMYY(new Date()).replace(/\//g, '-')}.json` });
+	document.body.appendChild(a);
+	a.click();
+	a.remove();
+	URL.revokeObjectURL(url);
+	showToast("Backup exported");
 }
 
 function importData(event) {
-	const file = event.target.files[0];
+	const file = event.target.files && event.target.files[0];
 	if (!file) return;
-
 	const reader = new FileReader();
 	reader.onload = (e) => {
 		try {
 			const imported = JSON.parse(e.target.result);
-			let addedBooks = 0;
-			let addedBookmarks = 0;
-
-			if (imported && Array.isArray(imported.books)) {
-				const existingBookTitles = state.books.map(b => b.title);
-				imported.books.forEach(b => {
-					if (b && b.title && Array.isArray(b.pages)) {
-						const uniqueTitle = getUniqueTitle(b.title, existingBookTitles);
-						existingBookTitles.push(uniqueTitle);
-						state.books.push({
-							id: b.id || generateId('book'),
-							title: uniqueTitle,
-							createdAt: b.createdAt || formatDateDDMMYY(new Date()),
-							modifiedAt: b.modifiedAt || b.createdAt || formatDateDDMMYY(new Date()),
-							pages: b.pages.map(p => ({
-								id: p.id || generateId('page'),
-								title: p.title || '',
-								text: p.text || ''
-							}))
-						});
-						addedBooks++;
-					}
-				});
-			}
-
-			const bmList = Array.isArray(imported) ? imported : (imported && Array.isArray(imported.bookmarks) ? imported.bookmarks : []);
-			bmList.forEach(bm => {
-				if (bm && bm.bookId && bm.pageId && bm.verse) {
-					const exists = state.bookmarks.some(ex =>
-						ex.bookId === bm.bookId && ex.pageId === bm.pageId && ex.verse === bm.verse
-					);
-					if (!exists) {
-						state.bookmarks.push({
-							id: bm.id || generateId('bm'),
-							bookId: bm.bookId,
-							pageId: bm.pageId,
-							verse: bm.verse,
-							text: bm.text || ''
-						});
-						addedBookmarks++;
-					}
-				}
-			});
-
-			pruneInvalidReferences();
+			if (!imported || typeof imported !== 'object') throw new Error('Invalid JSON');
+			state = { ...state, ...imported };
 			saveState();
-
-			if (activeView === 'home') renderHome();
-			else if (activeView === 'pages' && currentBookId) openBook(currentBookId);
-
-			showToast(`Imported ${addedBooks} books, ${addedBookmarks} bookmarks.`);
+			applySettings();
+			closeModal('advancedModal');
+			renderHome();
+			showToast("Backup imported");
 		} catch (err) {
-			showToast("Error reading file.");
+			showToast("Invalid backup file.");
 		}
-		event.target.value = "";
+		event.target.value = '';
 	};
 	reader.readAsText(file);
 }
 
-function resetApp() {
-	if (confirm("Are you sure you want to completely reset the app? This will wipe your books, bookmarks, history, and settings.")) {
-		localStorage.removeItem('ottify_state');
-		window.location.reload();
-	}
-}
-
-function shareApp() {
+async function shareApp() {
+	const shareData = { title: 'ottify', text: 'Check out ottify — scan pages into a clean, readable library.', url: window.location.href };
 	if (navigator.share) {
-		navigator.share({
-			title: 'Ottify',
-			url: window.location.href
-		}).catch(() => {});
+		try { await navigator.share(shareData); } catch (e) {}
 	} else {
-		navigator.clipboard.writeText(window.location.href);
-		showToast("App URL copied to clipboard");
+		navigator.clipboard.writeText(window.location.href).then(() => showToast("App link copied"));
 	}
 }
 
-window.onload = init;
+function resetApp() {
+	if (!confirm('Reset ottify? This will delete all saved books, bookmarks, and settings.')) return;
+	localStorage.removeItem('ottify_state');
+	document.documentElement.classList.remove('welcome-dismissed');
+	location.reload();
+}
+
+/* =========================================
+	BOOTSTRAP
+========================================= */
+document.addEventListener('DOMContentLoaded', init);
+window.addEventListener('load', attachMissingSortables);
 </script>
 </body>
 </html>
