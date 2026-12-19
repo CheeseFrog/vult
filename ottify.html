@@ -43,7 +43,7 @@
 	<title>Ottify</title>
 	<link rel="icon" href="src/otter-512.png" />
 	<!-- Dynamic and Static Web Manifest Link -->
-	<link rel="manifest" id="dynamicManifest" href="./ottify_manifest.json">
+	<link rel="manifest" href="./ottify_manifest.json">
 	<!-- Modern Material Symbols Rounded import -->
 	<link rel="preload" href="src/MSR.woff2" as="font" type="font/woff2" crossorigin>
 	<link href="src/MSR.css" onerror="this.onerror=null; this.href='https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0'" rel="stylesheet" />
@@ -1264,55 +1264,12 @@ let backPressCount = 0;
 let backPressTimer = null;
 
 /* =========================================
-	PWA DYNAMIC MANIFEST & INSTALL LOGIC
+	PWA INSTALL LOGIC
 ========================================= */
 function isRunningStandalone() {
 	return (window.matchMedia('(display-mode: standalone)').matches) ||
 			(window.navigator.standalone) ||
 			document.referrer.includes('android-app://');
-}
-
-function updateDynamicManifest() {
-	const runManifestGeneration = () => {
-		const appName = "Ottify";
-		const canvas = document.createElement('canvas');
-		canvas.width = 512; canvas.height = 512;
-		const ctx = canvas.getContext('2d');
-
-		ctx.fillStyle = '#000000';
-		ctx.beginPath();
-		const r = 120;
-		ctx.moveTo(r, 0); ctx.lineTo(512-r, 0); ctx.arcTo(512, 0, 512, r, r);
-		ctx.lineTo(512, 512-r); ctx.arcTo(512, 512, 512-r, 512, r);
-		ctx.lineTo(r, 512); ctx.arcTo(0, 512, 0, 512-r, r);
-		ctx.lineTo(0, r); ctx.arcTo(0, 0, r, 0, r);
-		ctx.fill();
-
-		ctx.fillStyle = '#ffffff';
-		ctx.font = 'bold 300px -apple-system, sans-serif';
-		ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-		ctx.fillText('o', 256, 266);
-		const iconDataUri = canvas.toDataURL('image/png');
-
-		const manifestObj = {
-			name: appName, short_name: appName, start_url: window.location.href, display: "standalone",
-			background_color: "#000000", theme_color: "#000000",
-			icons: [
-				{ src: iconDataUri, sizes: "512x512", type: "image/png" },
-				{ src: iconDataUri, sizes: "512x512", type: "image/png", purpose: "any maskable" }
-			]
-		};
-
-		const blob = new Blob([JSON.stringify(manifestObj)], { type: 'application/json' });
-		const manifestLink = $('dynamicManifest');
-		if (manifestLink) manifestLink.setAttribute('href', URL.createObjectURL(blob));
-	};
-
-	if ('requestIdleCallback' in window) {
-		requestIdleCallback(runManifestGeneration);
-	} else {
-		setTimeout(runManifestGeneration, 200);
-	}
 }
 
 window.addEventListener('beforeinstallprompt', (e) => {
@@ -1325,7 +1282,6 @@ window.addEventListener('appinstalled', () => { deferredPrompt = null; });
 async function handleInstallClick() {
 	closeModal('settingsModal');
 	if (deferredPrompt) {
-		updateDynamicManifest();
 		deferredPrompt.prompt();
 		const { outcome } = await deferredPrompt.userChoice;
 		if (outcome === 'accepted') {
@@ -1465,7 +1421,6 @@ function init() {
 	setupHeaderTitleRename();
 	setupUploadDialog();
 	setupDialogDismiss();
-	setTimeout(updateDynamicManifest, 100);
 
 	// Reader View Header Scroll Listener (Directional)
 	let lastScrollTop = 0;
