@@ -2130,23 +2130,28 @@ function prepareBlankPage() {
 }
 
 async function handleUploadedFiles(fileList) {
-	// Snapshot FileList synchronously before any async reads
+	// Snapshot FileList and kick off all reads synchronously in parallel while Android's content:// grants are fresh
 	const rawFiles = Array.from(fileList);
+	const readResults = await Promise.allSettled(
+		rawFiles.map(async (f) => {
+			const rawBuffer = await f.arrayBuffer();
+			return { f, rawBuffer };
+		})
+	);
+
 	const imageFiles = [];
 	let readFailures = 0;
 
-	for (const f of rawFiles) {
-		const hasImageMime = f.type && f.type.startsWith('image/');
-		const hasImageExt = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic|heif|heics|heifs|hif|avif)$/i.test(f.name || '');
-
-		// Materialize bytes immediately while Android's content:// URI read grant is fresh
-		let rawBuffer;
-		try {
-			rawBuffer = await f.arrayBuffer();
-		} catch (e) {
+	for (const result of readResults) {
+		if (result.status !== 'fulfilled') {
 			readFailures++;
+			console.error('Failed to read selected file:', result.reason);
 			continue;
 		}
+
+		const { f, rawBuffer } = result.value;
+		const hasImageMime = f.type && f.type.startsWith('image/');
+		const hasImageExt = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic|heif|heics|heifs|hif|avif)$/i.test(f.name || '');
 
 		if (hasImageMime || hasImageExt) {
 			imageFiles.push(new File([rawBuffer], f.name || 'page', { type: f.type || 'application/octet-stream' }));
