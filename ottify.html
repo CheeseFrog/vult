@@ -39,11 +39,11 @@
 	<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 	<meta name="apple-mobile-web-app-title" content="Ottify">
 	<meta name="referrer" content="no-referrer">
-	<link rel="apple-touch-icon" href="src/icon-512.png">
+	<link rel="apple-touch-icon" href="src/otter-512.png">
 	<title>Ottify</title>
-	<link rel="icon" href="src/icon-512.png" />
+	<link rel="icon" href="src/otter-512.png" />
 	<!-- Dynamic and Static Web Manifest Link -->
-	<link rel="manifest" id="dynamicManifest" href="./manifest.json">
+	<link rel="manifest" id="dynamicManifest" href="./ottify_manifest.json">
 	<!-- Modern Material Symbols Rounded import -->
 	<link rel="preload" href="src/MSR.woff2" as="font" type="font/woff2" crossorigin>
 	<link href="src/MSR.css" onerror="this.onerror=null; this.href='https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0'" rel="stylesheet" />
@@ -1453,40 +1453,6 @@ function dismissWelcome() {
 	}, 420);
 }
 
-// Re-attach Sortable if a local script failed and its CDN fallback finished after DOMContentLoaded
-function attachMissingSortables() {
-	if (typeof Sortable === 'undefined') return;
-	if (activeView === 'home') {
-		if (!booksSortable && state.books.length > 0) {
-			booksSortable = initDragAndDrop($('booksList'), state.books, {
-				draggable: '.entry-item',
-				itemLabel: 'book',
-				onReorder: (fromIdx, toIdx) => reorderBooks(fromIdx, toIdx),
-				onMerge: (srcIdx, targetIdx) => mergeBooks(srcIdx, targetIdx),
-				onDelete: (idx) => deleteBook(idx)
-			});
-		}
-		if (!bookmarksSortable && state.bookmarks.length > 0) {
-			renderBookmarksList();
-		}
-	} else if (activeView === 'pages' && currentBookId) {
-		const book = getCurrentBook();
-		if (!book) return;
-		if (!pagesSortable && book.pages.length > 0) {
-			pagesSortable = initDragAndDrop($('pagesList'), book.pages, {
-				draggable: '.entry-item',
-				itemLabel: 'page',
-				onReorder: (fromIdx, toIdx) => reorderPages(book.id, fromIdx, toIdx),
-				onMerge: (srcIdx, targetIdx) => mergePages(book.id, srcIdx, targetIdx),
-				onDelete: (idx) => deletePage(book.id, idx)
-			});
-		}
-		if (!bookBookmarksSortable && state.bookmarks.some(bm => bm.bookId === book.id)) {
-			renderBookBookmarksList(book.id);
-		}
-	}
-}
-
 function init() {
 	if ('serviceWorker' in navigator) {
 		navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -2209,24 +2175,41 @@ function prepareBlankPage() {
 }
 
 async function handleUploadedFiles(fileList) {
-	// Snapshot FileList synchronously before any async magic-byte reads
+	// Snapshot FileList synchronously before any async reads
 	const rawFiles = Array.from(fileList);
 	const imageFiles = [];
+	let readFailures = 0;
 
 	for (const f of rawFiles) {
 		const hasImageMime = f.type && f.type.startsWith('image/');
 		const hasImageExt = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic|heif|heics|heifs|hif|avif)$/i.test(f.name || '');
+
+		// Materialize bytes immediately while Android's content:// URI read grant is fresh
+		let rawBuffer;
+		try {
+			rawBuffer = await f.arrayBuffer();
+		} catch (e) {
+			readFailures++;
+			continue;
+		}
+
 		if (hasImageMime || hasImageExt) {
-			imageFiles.push(f);
+			imageFiles.push(new File([rawBuffer], f.name || 'page', { type: f.type || 'application/octet-stream' }));
 		} else {
-			// Handle extensionless or application/octet-stream photos returned by Android pickers
-			const sig = await detectImageFormatFromBytes(f);
-			if (sig !== 'unknown') imageFiles.push(f);
+			// Handle extensionless or application/octet-stream photos using the already-read buffer
+			const sig = detectImageFormatFromBuffer(rawBuffer.slice(0, 64));
+			if (sig !== 'unknown') {
+				imageFiles.push(new File([rawBuffer], f.name || 'page', { type: f.type || 'application/octet-stream' }));
+			}
 		}
 	}
 
 	if (imageFiles.length === 0) {
-		setUploadError("Please upload valid image files.");
+		setUploadError(
+			readFailures > 0
+				? "Could not read the selected image file. Try selecting it again."
+				: "Please upload valid image files."
+		);
 		return;
 	}
 
@@ -2240,6 +2223,10 @@ async function handleUploadedFiles(fileList) {
 	const defaultBookTitle = stripFileExtension(imageFiles[0].name);
 	const defaultSubtitles = imageFiles.map(file => stripFileExtension(file.name));
 	revealUploadDetailsFields(imageFiles.length, defaultBookTitle, defaultSubtitles);
+
+	if (readFailures > 0) {
+		setUploadError(`${readFailures} selected ${readFailures === 1 ? 'file' : 'files'} could not be read and ${readFailures === 1 ? 'was' : 'were'} skipped.`);
+	}
 }
 
 function populateInsertPositionDropdown() {
@@ -3677,7 +3664,6 @@ function resetApp() {
 	BOOTSTRAP
 ========================================= */
 document.addEventListener('DOMContentLoaded', init);
-window.addEventListener('load', attachMissingSortables);
 </script>
 </body>
 </html>

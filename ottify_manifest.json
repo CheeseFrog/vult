@@ -1,0 +1,32 @@
+{
+	"name": "Ottify",
+	"short_name": "Ottify",
+	"start_url": "./ottify.html",
+	"display": "standalone",
+	"display_override": [
+	"window-controls-overlay"
+	],
+	"background_color": "#000000",
+	"theme_color": "#000000",
+	"icons": [
+		{
+			"src": "src/otter-512.png",
+			"sizes": "512x512",
+			"type": "image/png",
+			"purpose": "any maskable"
+		},
+		{
+			"src": "src/otter-512.png",
+			"sizes": "512x512",
+			"type": "image/png"
+		}
+	],
+	"id": "Ottify",
+	"description": "Ottify converts your photos into a readable text library, with text-to-speech playback",
+	"categories": [
+	"books",
+	"books &amp; reference",
+	"productivity",
+	"reference"
+	]
+}
