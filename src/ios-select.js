@@ -277,6 +277,7 @@
 	const IOSSelect = {
 		dialog: null,
 		activeSelect: null,
+		pendingTouchSelect: null,
 		ignoreClickUntil: 0,
 		suppressOpenUntil: 0,
 
@@ -291,10 +292,21 @@
 				}
 			});
 
-			const handlePointerTrigger = (event) => {
+			const handleDown = (event) => {
+				// Clear ghost-click guard once a new user interaction starts inside the open dialog
+				if (this.dialog && this.dialog.open) {
+					if (
+						event.type === "touchstart" ||
+						(event.type === "pointerdown" && event.pointerType !== "touch")
+					) {
+						this.ignoreClickUntil = 0;
+					}
+					return;
+				}
+
 				const select = event.target.closest("select");
 
-				if (!select || select.disabled || (this.dialog && this.dialog.open)) return;
+				if (!select || select.disabled) return;
 
 				// Prevent iOS Safari from opening the native picker or focusing/zooming the element
 				event.preventDefault();
@@ -303,20 +315,50 @@
 				// Ignore trailing or ghost events immediately after closing the dialog
 				if (Date.now() < this.suppressOpenUntil) return;
 
-				// Prevent duplicate trigger from synthesized click after touchstart/pointerdown
-				if (event.type === "touchstart" || event.type === "pointerdown") {
-					this.ignoreClickUntil = Date.now() + 400;
+				// Wait for touchend to open so releasing the tap cannot hit the newly opened dialog
+				if (event.type === "touchstart") {
+					this.pendingTouchSelect = select;
 				}
-
-				this.open(select);
 			};
 
 			// Capture phase + passive: false is required on iOS 15 to block native UIPickerView
-			document.addEventListener("touchstart", handlePointerTrigger, { capture: true, passive: false });
-			document.addEventListener("pointerdown", handlePointerTrigger, { capture: true, passive: false });
-			document.addEventListener("mousedown", handlePointerTrigger, { capture: true, passive: false });
+			document.addEventListener("pointerdown", handleDown, { capture: true, passive: false });
+			document.addEventListener("touchstart", handleDown, { capture: true, passive: false });
+			document.addEventListener("mousedown", handleDown, { capture: true, passive: false });
+
+			document.addEventListener("touchend", (event) => {
+				const select = this.pendingTouchSelect;
+
+				if (!select) return;
+
+				this.pendingTouchSelect = null;
+
+				if (select.disabled || (this.dialog && this.dialog.open)) return;
+
+				event.preventDefault();
+				event.stopImmediatePropagation();
+
+				if (Date.now() < this.suppressOpenUntil) return;
+
+				// Guard against any synthetic click fired after touchend
+				this.ignoreClickUntil = Date.now() + 400;
+
+				this.open(select);
+			}, { capture: true, passive: false });
+
+			document.addEventListener("touchcancel", () => {
+				this.pendingTouchSelect = null;
+			}, { capture: true });
 
 			document.addEventListener("click", (event) => {
+				// Swallow stray synthetic click from the touch that just opened the dialog
+				if (Date.now() < this.ignoreClickUntil) {
+					this.ignoreClickUntil = 0;
+					event.preventDefault();
+					event.stopImmediatePropagation();
+					return;
+				}
+
 				const select = event.target.closest("select");
 
 				if (!select || select.disabled || (this.dialog && this.dialog.open)) return;
@@ -326,18 +368,18 @@
 
 				if (Date.now() < this.suppressOpenUntil) return;
 
-				if (Date.now() < this.ignoreClickUntil) {
-					this.ignoreClickUntil = 0;
-					return;
-				}
-
 				this.open(select);
 			}, { capture: true });
 
 			document.addEventListener("keydown", (event) => {
+				if (this.dialog && this.dialog.open) {
+					this.ignoreClickUntil = 0;
+					return;
+				}
+
 				const select = event.target.closest("select");
 
-				if (!select || select.disabled || (this.dialog && this.dialog.open)) return;
+				if (!select || select.disabled) return;
 
 				if (
 					event.key === "Enter" ||
