@@ -19,7 +19,20 @@
 	<link rel="preload" href="src/MSR.woff2" as="font" type="font/woff2" crossorigin>
 	<link href="src/MSR.css" onerror="this.onerror=null; this.href='https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0'" rel="stylesheet" />
 	<!-- Shake.js Support (Loads local first from src/, falls back to CDN) -->
-	<script src="src/shake.js" onerror="this.onerror=null; this.src='https://cdn.jsdelivr.net/gh/alexgibson/shake.js/shake.js';"></script>
+	<script>
+		function loadWithFallback(localSrc, cdnSrc) {
+			const localScript = document.createElement("script");
+			localScript.src = localSrc;
+			document.head.appendChild(localScript);
+			localScript.onerror = () => {
+				localScript.remove();
+				const fallbackScript = document.createElement("script");
+				fallbackScript.src = cdnSrc;
+				document.head.appendChild(fallbackScript);
+			};
+		}
+		loadWithFallback("src/shake.js", "https://cdn.jsdelivr.net/gh/alexgibson/shake.js/shake.js");
+	</script>
 	<script src="src/ios-select.js" onerror="this.onerror=null;"></script>
 	<script src="src/fabigation-mod.js"></script>
 	<script src="src/gTTS-polyfill.js"></script>
