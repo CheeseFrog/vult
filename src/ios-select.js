@@ -277,7 +277,8 @@
 	const IOSSelect = {
 		dialog: null,
 		activeSelect: null,
-		suppressFocusOpen: false,
+		ignoreClickUntil: 0,
+		suppressOpenUntil: 0,
 
 		init() {
 			this.injectStyles();
@@ -290,49 +291,64 @@
 				}
 			});
 
-			// Opening on focus (e.g. Tab, label click, programmatic focus).
-			// Blur first so iOS does not show its native picker.
-			document.addEventListener("focusin", (event) => {
+			const handlePointerTrigger = (event) => {
 				const select = event.target.closest("select");
 
-				if (!select || this.suppressFocusOpen) return;
+				if (!select || select.disabled || (this.dialog && this.dialog.open)) return;
 
-				select.blur();
-
-				if (this.dialog && this.dialog.open) return;
-
-				this.open(select);
-			});
-
-			// Pointer and touch interaction. preventDefault() on touchend
-			// also suppresses the synthesized mousedown/click, so a tap opens once.
-			const interceptSelect = (event) => {
-				const select = event.target.closest("select");
-
-				if (!select) return;
-
-				// Always block the native picker, even while the dialog is open
+				// Prevent iOS Safari from opening the native picker or focusing/zooming the element
 				event.preventDefault();
+				event.stopImmediatePropagation();
 
-				if (this.dialog && this.dialog.open) return;
+				// Ignore trailing or ghost events immediately after closing the dialog
+				if (Date.now() < this.suppressOpenUntil) return;
+
+				// Prevent duplicate trigger from synthesized click after touchstart/pointerdown
+				if (event.type === "touchstart" || event.type === "pointerdown") {
+					this.ignoreClickUntil = Date.now() + 400;
+				}
 
 				this.open(select);
 			};
 
-			document.addEventListener("touchend", interceptSelect, { passive: false });
-			document.addEventListener("mousedown", interceptSelect);
-			document.addEventListener("click", interceptSelect);
+			// Capture phase + passive: false is required on iOS 15 to block native UIPickerView
+			document.addEventListener("touchstart", handlePointerTrigger, { capture: true, passive: false });
+			document.addEventListener("pointerdown", handlePointerTrigger, { capture: true, passive: false });
+			document.addEventListener("mousedown", handlePointerTrigger, { capture: true, passive: false });
+
+			document.addEventListener("click", (event) => {
+				const select = event.target.closest("select");
+
+				if (!select || select.disabled || (this.dialog && this.dialog.open)) return;
+
+				event.preventDefault();
+				event.stopImmediatePropagation();
+
+				if (Date.now() < this.suppressOpenUntil) return;
+
+				if (Date.now() < this.ignoreClickUntil) {
+					this.ignoreClickUntil = 0;
+					return;
+				}
+
+				this.open(select);
+			}, { capture: true });
 
 			document.addEventListener("keydown", (event) => {
+				const select = event.target.closest("select");
+
+				if (!select || select.disabled || (this.dialog && this.dialog.open)) return;
+
 				if (
 					event.key === "Enter" ||
 					event.key === " " ||
 					event.key === "ArrowDown" ||
 					event.key === "ArrowUp"
 				) {
-					interceptSelect(event);
+					event.preventDefault();
+					this.open(select);
 				}
-			});
+			}, { capture: true });
 		},
 
 		injectStyles() {
@@ -415,11 +431,19 @@
 			});
 
 			dialog.addEventListener("close", () => {
+				// Ignore stale async close events if the dialog was already reopened
+				if (dialog.open) return;
+
+				const selectToFocus = this.activeSelect;
 				dialog.style.height = "";
 				searchInput.value = "";
 				this.filterOptions("");
 				this.clearDialog();
 				this.activeSelect = null;
+
+				if (selectToFocus) {
+					selectToFocus.focus({ preventScroll: true });
+				}
 			});
 
 			document.body.prepend(dialog);
@@ -490,6 +514,15 @@
 			}
 
 			this.clearDialog();
+			this.dialog.style.height = "";
+
+			const searchInput = this.dialog.querySelector(
+				".ios-select-dialog__search-input"
+			);
+
+			if (searchInput) {
+				searchInput.value = "";
+			}
 
 			this.activeSelect = select;
 
@@ -549,11 +582,6 @@
 					);
 
 					this.close();
-
-					// Restore focus without letting focusin reopen the dialog
-					this.suppressFocusOpen = true;
-					select.focus();
-					this.suppressFocusOpen = false;
 				});
 
 				container.appendChild(optionButton);
@@ -621,6 +649,7 @@
 		close() {
 			if (!this.dialog || !this.dialog.open) return;
 
+			this.suppressOpenUntil = Date.now() + 400;
 			this.dialog.close();
 		}
 	};
