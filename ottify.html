@@ -52,12 +52,25 @@
 	<script src="src/fabigation-mod.js"></script>
 	<script src="src/gTTS-polyfill.js"></script>
 	<!-- OCR Engines (Tesseract.js & Scribe.js) & Drag-and-Drop (Sortable.js); heic2any is lazy-loaded on demand -->
-	<script src="src/tesseract.min.js" onerror='this.onerror=null; this.src="https://cdn.jsdelivr.net/npm/tesseract.js@latest/dist/tesseract.min.js"'></script>
+	<script>
+		function loadWithFallback(localSrc, cdnSrc) {
+			const localScript = document.createElement("script");
+			localScript.src = localSrc;
+			document.head.appendChild(localScript);
+			localScript.onerror = () => {
+				localScript.remove();
+				const fallbackScript = document.createElement("script");
+				fallbackScript.src = cdnSrc;
+				document.head.appendChild(fallbackScript);
+			};
+		}
+		loadWithFallback("./src/Sortable.min.js", "https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js");
+		loadWithFallback("./src/tesseract.min.js", "https://cdn.jsdelivr.net/npm/tesseract.js@latest/dist/tesseract.min.js");
+	</script>
 	<script type="module">
 		import scribe from 'https://cdn.jsdelivr.net/npm/scribe.js-ocr@latest/scribe.js';
 		window.scribe = scribe;
 	</script>
-	<script src="./src/Sortable.min.js" onerror='this.onerror=null; this.src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"'></script>
 	<style>
 		:root {
 			/* Animation & Transition Variables */
