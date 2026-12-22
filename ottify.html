@@ -267,7 +267,7 @@
 
 		/* iOS Settings Lists */
 		.ios-list { border-radius: var(--radius-md); overflow: hidden; margin-bottom: 20px; border: 1px solid var(--border-color); }
-		.ios-list:last-of-type { margin-bottom: 0; }
+		.ios-list:has(+ .ios-list[style*="display: none"]:last-of-type), .ios-list:last-of-type { margin-bottom: 0; }
 		.ios-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 15px; min-height: 48px; border-bottom: 1px solid var(--border-color); background: var(--surface-color); cursor: pointer; transition: background var(--dur) var(--ease-out); position: relative; }
 		.ios-row:active { background: var(--surface-color-active); }
 		.ios-row:last-child { border-bottom-color: transparent; }
@@ -481,7 +481,7 @@
 		}
 		.ottify-input:focus { border-color: var(--primary-color); }
 		.upload-body-inactive { pointer-events: none; opacity: 0.55; transition: opacity 0.2s ease; }
-		.upload-error { display: none; font-size: 0.85rem; color: var(--danger-color); text-align: center; }
+		.upload-error { display: none; font-size: 0.8rem; color: var(--danger-color); text-align: center; }
 		.upload-error.visible { display: block; }
 		.upload-error.visible + .upload-dropzone-hint { display: none; }
 		#uploadModal .modal-btn { margin-top: 12px; }
@@ -802,7 +802,7 @@
 				</div>
 			</div>
 
-			<div class="ios-list">
+			<div class="ios-list" id="installListRowContainer">
 				<div class="ios-row" id="installRowContainer" onclick="handleInstallClick()">
 					<div class="ios-row-label">Install to Home Screen</div>
 					<div class="ios-row-control">
@@ -1286,7 +1286,7 @@ async function handleInstallClick() {
 		const { outcome } = await deferredPrompt.userChoice;
 		if (outcome === 'accepted') {
 			deferredPrompt = null;
-			$('installRowContainer').style.display = 'none';
+			$('installListRowContainer').style.display = 'none';
 		}
 	} else {
 		showToast("App can be installed from your browser menu.");
@@ -3478,7 +3478,7 @@ function nextPage(autoPlay = false) {
 function openSettings() {
 	syncSettingsUI();
 	if (isRunningStandalone()) {
-		$('installRowContainer').style.display = 'none';
+		$('installListRowContainer').style.display = 'none';
 	}
 	openModal('settingsModal', 'modal-settings');
 }
