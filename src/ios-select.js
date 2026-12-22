@@ -278,8 +278,20 @@
 		dialog: null,
 		activeSelect: null,
 		pendingTouchSelect: null,
+		pendingTouchId: null,
+		pendingTouchStartX: 0,
+		pendingTouchStartY: 0,
+		pendingTouchMoved: false,
 		ignoreClickUntil: 0,
 		suppressOpenUntil: 0,
+
+		resetPendingTouch() {
+			this.pendingTouchSelect = null;
+			this.pendingTouchId = null;
+			this.pendingTouchStartX = 0;
+			this.pendingTouchStartY = 0;
+			this.pendingTouchMoved = false;
+		},
 
 		init() {
 			this.injectStyles();
@@ -304,6 +316,11 @@
 					return;
 				}
 
+				// Cancel pending tap if a second finger touches down anywhere (pinch / multi-touch scroll)
+				if (event.type === "touchstart" && event.touches.length > 1) {
+					this.resetPendingTouch();
+				}
+
 				const select = event.target.closest("select");
 
 				if (!select || select.disabled) return;
@@ -317,7 +334,16 @@
 
 				// Wait for touchend to open so releasing the tap cannot hit the newly opened dialog
 				if (event.type === "touchstart") {
+					if (event.touches.length !== 1) return;
+
+					const touch = event.changedTouches[0];
+					if (!touch) return;
+
 					this.pendingTouchSelect = select;
+					this.pendingTouchId = touch.identifier;
+					this.pendingTouchStartX = touch.clientX;
+					this.pendingTouchStartY = touch.clientY;
+					this.pendingTouchMoved = false;
 				}
 			};
 
@@ -326,14 +352,53 @@
 			document.addEventListener("touchstart", handleDown, { capture: true, passive: false });
 			document.addEventListener("mousedown", handleDown, { capture: true, passive: false });
 
+			document.addEventListener("touchmove", (event) => {
+				if (!this.pendingTouchSelect || this.pendingTouchMoved) return;
+
+				const touch = Array.from(event.changedTouches).find(
+					(t) => t.identifier === this.pendingTouchId
+				);
+
+				if (!touch) return;
+
+				const dx = touch.clientX - this.pendingTouchStartX;
+				const dy = touch.clientY - this.pendingTouchStartY;
+
+				// Treat movement beyond tap jitter as a scroll/drag gesture
+				if (Math.hypot(dx, dy) > 10) {
+					this.pendingTouchMoved = true;
+				}
+			}, { capture: true, passive: true });
+
+			window.addEventListener("scroll", () => {
+				if (this.pendingTouchSelect) {
+					this.resetPendingTouch();
+				}
+			}, { capture: true, passive: true });
+
 			document.addEventListener("touchend", (event) => {
+				if (!this.pendingTouchSelect) return;
+
+				const touch = Array.from(event.changedTouches).find(
+					(t) => t.identifier === this.pendingTouchId
+				);
+
+				if (!touch) return;
+
 				const select = this.pendingTouchSelect;
+				const moved = this.pendingTouchMoved;
 
-				if (!select) return;
-
-				this.pendingTouchSelect = null;
+				this.resetPendingTouch();
 
 				if (select.disabled || (this.dialog && this.dialog.open)) return;
+
+				if (moved) return;
+
+				// touchend event.target stays pinned to touchstart's target, so hit-test actual release coordinates
+				const endTarget = document.elementFromPoint(touch.clientX, touch.clientY);
+				const endSelect = endTarget ? endTarget.closest("select") : null;
+
+				if (endSelect !== select) return;
 
 				event.preventDefault();
 				event.stopImmediatePropagation();
@@ -347,7 +412,7 @@
 			}, { capture: true, passive: false });
 
 			document.addEventListener("touchcancel", () => {
-				this.pendingTouchSelect = null;
+				this.resetPendingTouch();
 			}, { capture: true });
 
 			document.addEventListener("click", (event) => {
