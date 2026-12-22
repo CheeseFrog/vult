@@ -325,14 +325,8 @@
 
 				if (!select || select.disabled) return;
 
-				// Prevent iOS Safari from opening the native picker or focusing/zooming the element
-				event.preventDefault();
-				event.stopImmediatePropagation();
-
-				// Ignore trailing or ghost events immediately after closing the dialog
-				if (Date.now() < this.suppressOpenUntil) return;
-
-				// Wait for touchend to open so releasing the tap cannot hit the newly opened dialog
+				// Leave touchstart and non-mouse pointerdown un-prevented so native :active and scrolling still work;
+				// still record pendingTouchSelect during suppressOpenUntil so touchend blocks the native picker.
 				if (event.type === "touchstart") {
 					if (event.touches.length !== 1) return;
 
@@ -344,12 +338,21 @@
 					this.pendingTouchStartX = touch.clientX;
 					this.pendingTouchStartY = touch.clientY;
 					this.pendingTouchMoved = false;
+					return;
 				}
+
+				if (event.type === "pointerdown" && event.pointerType !== "mouse") {
+					return;
+				}
+
+				// Prevent mouse-driven native picker opening or focusing/zooming the element
+				event.preventDefault();
+				event.stopImmediatePropagation();
 			};
 
-			// Capture phase + passive: false is required on iOS 15 to block native UIPickerView
+			// Keep touchstart passive so native :active and scrolling work; block native picker on touchend/mousedown/click
 			document.addEventListener("pointerdown", handleDown, { capture: true, passive: false });
-			document.addEventListener("touchstart", handleDown, { capture: true, passive: false });
+			document.addEventListener("touchstart", handleDown, { capture: true, passive: true });
 			document.addEventListener("mousedown", handleDown, { capture: true, passive: false });
 
 			document.addEventListener("touchmove", (event) => {
