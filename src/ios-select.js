@@ -2,6 +2,9 @@
 	"use strict";
 
 	const STYLE_ID = "ios-select-dialog-styles";
+	const TAP_MOVE_THRESHOLD = 10;
+	const GHOST_CLICK_WINDOW_MS = 400;
+	const REOPEN_COOLDOWN_MS = 300;
 
 	const CSS = `
 		.ios-select-dialog {
@@ -277,21 +280,10 @@
 	const IOSSelect = {
 		dialog: null,
 		activeSelect: null,
-		pendingTouchSelect: null,
-		pendingTouchId: null,
-		pendingTouchStartX: 0,
-		pendingTouchStartY: 0,
-		pendingTouchMoved: false,
+		openedByKeyboard: false,
+		touch: null,
 		ignoreClickUntil: 0,
 		suppressOpenUntil: 0,
-
-		resetPendingTouch() {
-			this.pendingTouchSelect = null;
-			this.pendingTouchId = null;
-			this.pendingTouchStartX = 0;
-			this.pendingTouchStartY = 0;
-			this.pendingTouchMoved = false;
-		},
 
 		init() {
 			this.injectStyles();
@@ -304,119 +296,94 @@
 				}
 			});
 
-			const handleDown = (event) => {
-				// Clear ghost-click guard once a new user interaction starts inside the open dialog
+			document.addEventListener("touchstart", (event) => {
 				if (this.dialog && this.dialog.open) {
-					if (
-						event.type === "touchstart" ||
-						(event.type === "pointerdown" && event.pointerType !== "touch")
-					) {
-						this.ignoreClickUntil = 0;
-					}
+					this.ignoreClickUntil = 0;
 					return;
 				}
 
-				// Cancel pending tap if a second finger touches down anywhere (pinch / multi-touch scroll)
-				if (event.type === "touchstart" && event.touches.length > 1) {
-					this.resetPendingTouch();
+				// Cancel pending tap on multi-touch gestures (pinch / two-finger scroll)
+				if (event.touches.length !== 1) {
+					this.touch = null;
+					return;
 				}
 
 				const select = event.target.closest("select");
-
-				if (!select || select.disabled) return;
-
-				// Leave touchstart and non-mouse pointerdown un-prevented so native :active and scrolling still work;
-				// still record pendingTouchSelect during suppressOpenUntil so touchend blocks the native picker.
-				if (event.type === "touchstart") {
-					if (event.touches.length !== 1) return;
-
-					const touch = event.changedTouches[0];
-					if (!touch) return;
-
-					this.pendingTouchSelect = select;
-					this.pendingTouchId = touch.identifier;
-					this.pendingTouchStartX = touch.clientX;
-					this.pendingTouchStartY = touch.clientY;
-					this.pendingTouchMoved = false;
+				if (!select || select.disabled) {
+					this.touch = null;
 					return;
 				}
 
-				if (event.type === "pointerdown" && event.pointerType !== "mouse") {
-					return;
-				}
-
-				// Prevent mouse-driven native picker opening or focusing/zooming the element
-				event.preventDefault();
-				event.stopImmediatePropagation();
-			};
-
-			// Keep touchstart passive so native :active and scrolling work; block native picker on touchend/mousedown/click
-			document.addEventListener("pointerdown", handleDown, { capture: true, passive: false });
-			document.addEventListener("touchstart", handleDown, { capture: true, passive: true });
-			document.addEventListener("mousedown", handleDown, { capture: true, passive: false });
+				const t = event.changedTouches[0];
+				this.touch = {
+					select,
+					id: t.identifier,
+					x: t.clientX,
+					y: t.clientY,
+					moved: false
+				};
+			}, { capture: true, passive: true });
 
 			document.addEventListener("touchmove", (event) => {
-				if (!this.pendingTouchSelect || this.pendingTouchMoved) return;
+				if (!this.touch || this.touch.moved) return;
 
-				const touch = Array.from(event.changedTouches).find(
-					(t) => t.identifier === this.pendingTouchId
+				const t = Array.from(event.changedTouches).find(
+					(item) => item.identifier === this.touch.id
 				);
+				if (!t) return;
 
-				if (!touch) return;
-
-				const dx = touch.clientX - this.pendingTouchStartX;
-				const dy = touch.clientY - this.pendingTouchStartY;
-
-				// Treat movement beyond tap jitter as a scroll/drag gesture
-				if (Math.hypot(dx, dy) > 10) {
-					this.pendingTouchMoved = true;
+				if (Math.hypot(t.clientX - this.touch.x, t.clientY - this.touch.y) > TAP_MOVE_THRESHOLD) {
+					this.touch.moved = true;
 				}
 			}, { capture: true, passive: true });
 
-			window.addEventListener("scroll", () => {
-				if (this.pendingTouchSelect) {
-					this.resetPendingTouch();
-				}
-			}, { capture: true, passive: true });
+			const cancelTouch = () => {
+				this.touch = null;
+			};
+			document.addEventListener("touchcancel", cancelTouch, { capture: true, passive: true });
+			window.addEventListener("scroll", cancelTouch, { capture: true, passive: true });
 
 			document.addEventListener("touchend", (event) => {
-				if (!this.pendingTouchSelect) return;
+				if (!this.touch) return;
 
-				const touch = Array.from(event.changedTouches).find(
-					(t) => t.identifier === this.pendingTouchId
+				const t = Array.from(event.changedTouches).find(
+					(item) => item.identifier === this.touch.id
 				);
+				if (!t) return;
 
-				if (!touch) return;
-
-				const select = this.pendingTouchSelect;
-				const moved = this.pendingTouchMoved;
-
-				this.resetPendingTouch();
+				const { select, moved } = this.touch;
+				this.touch = null;
 
 				if (select.disabled || (this.dialog && this.dialog.open)) return;
 
-				if (moved) return;
-
-				// touchend event.target stays pinned to touchstart's target, so hit-test actual release coordinates
-				const endTarget = document.elementFromPoint(touch.clientX, touch.clientY);
-				const endSelect = endTarget ? endTarget.closest("select") : null;
-
-				if (endSelect !== select) return;
-
+				// Always block compatibility mouse events / native picker when a touch started on <select>
 				event.preventDefault();
 				event.stopImmediatePropagation();
 
-				if (Date.now() < this.suppressOpenUntil) return;
+				if (moved || Date.now() < this.suppressOpenUntil) return;
+
+				// touchend event.target stays pinned to touchstart's target, so hit-test release point
+				const endSelect = document.elementFromPoint(t.clientX, t.clientY)?.closest("select");
+				if (endSelect !== select) return;
 
 				// Guard against any synthetic click fired after touchend
-				this.ignoreClickUntil = Date.now() + 400;
-
-				this.open(select);
+				this.ignoreClickUntil = Date.now() + GHOST_CLICK_WINDOW_MS;
+				this.open(select, false);
 			}, { capture: true, passive: false });
 
-			document.addEventListener("touchcancel", () => {
-				this.resetPendingTouch();
-			}, { capture: true });
+			document.addEventListener("mousedown", (event) => {
+				if (this.dialog && this.dialog.open) {
+					this.ignoreClickUntil = 0;
+					return;
+				}
+
+				const select = event.target.closest("select");
+				if (!select || select.disabled) return;
+
+				// Block mouse-driven native dropdown and focus flash
+				event.preventDefault();
+				event.stopImmediatePropagation();
+			}, { capture: true, passive: false });
 
 			document.addEventListener("click", (event) => {
 				// Swallow stray synthetic click from the touch that just opened the dialog
@@ -428,7 +395,6 @@
 				}
 
 				const select = event.target.closest("select");
-
 				if (!select || select.disabled || (this.dialog && this.dialog.open)) return;
 
 				event.preventDefault();
@@ -436,7 +402,7 @@
 
 				if (Date.now() < this.suppressOpenUntil) return;
 
-				this.open(select);
+				this.open(select, false);
 			}, { capture: true });
 
 			document.addEventListener("keydown", (event) => {
@@ -446,7 +412,6 @@
 				}
 
 				const select = event.target.closest("select");
-
 				if (!select || select.disabled) return;
 
 				if (
@@ -456,7 +421,7 @@
 					event.key === "ArrowUp"
 				) {
 					event.preventDefault();
-					this.open(select);
+					this.open(select, true);
 				}
 			}, { capture: true });
 		},
@@ -465,10 +430,8 @@
 			if (document.getElementById(STYLE_ID)) return;
 
 			const style = document.createElement("style");
-
 			style.id = STYLE_ID;
 			style.textContent = CSS;
-
 			document.head.appendChild(style);
 		},
 
@@ -476,7 +439,6 @@
 			if (this.dialog) return;
 
 			const dialog = document.createElement("dialog");
-
 			dialog.id = dialog.className = "ios-select-dialog";
 
 			dialog.innerHTML = `
@@ -518,8 +480,7 @@
 
 			searchInput.addEventListener("input", (e) => {
 				if (!dialog.style.height) {
-					const currentHeight = dialog.getBoundingClientRect().height;
-					dialog.style.height = `${currentHeight}px`;
+					dialog.style.height = `${dialog.getBoundingClientRect().height}px`;
 				}
 				this.filterOptions(e.target.value);
 			});
@@ -540,24 +501,14 @@
 				this.close();
 			});
 
+			// Only reset state if the host closes the dialog directly; never clear DOM asynchronously
 			dialog.addEventListener("close", () => {
-				// Ignore stale async close events if the dialog was already reopened
 				if (dialog.open) return;
-
-				const selectToFocus = this.activeSelect;
-				dialog.style.height = "";
-				searchInput.value = "";
-				this.filterOptions("");
-				this.clearDialog();
 				this.activeSelect = null;
-
-				if (selectToFocus) {
-					selectToFocus.focus({ preventScroll: true });
-				}
+				this.openedByKeyboard = false;
 			});
 
 			document.body.prepend(dialog);
-
 			this.dialog = dialog;
 		},
 
@@ -568,199 +519,150 @@
 			const optionsContainer = this.dialog.querySelector(".ios-select-dialog__options");
 
 			// Handle grouped options first
-			const groups = optionsContainer.querySelectorAll(".ios-select-dialog__group");
-			groups.forEach((group) => {
+			optionsContainer.querySelectorAll(".ios-select-dialog__group").forEach((group) => {
 				const groupLabel = group.getAttribute("aria-label") || "";
 				const groupLabelMatches = cleanQuery !== "" && groupLabel.toLowerCase().includes(cleanQuery);
-				const groupOptions = group.querySelectorAll(".ios-select-dialog__option");
 				let hasMatchingChild = false;
 
-				groupOptions.forEach((option) => {
-					const text = option.textContent.toLowerCase();
-					const optionMatches = text.includes(cleanQuery);
-
-					if (groupLabelMatches || optionMatches || !cleanQuery) {
-						option.removeAttribute("hidden");
-						hasMatchingChild = true;
-					} else {
-						option.setAttribute("hidden", "");
-					}
+				group.querySelectorAll(".ios-select-dialog__option").forEach((option) => {
+					const matches = groupLabelMatches || option.textContent.toLowerCase().includes(cleanQuery) || !cleanQuery;
+					option.hidden = !matches;
+					if (matches) hasMatchingChild = true;
 				});
 
-				if (groupLabelMatches || hasMatchingChild || !cleanQuery) {
-					group.removeAttribute("hidden");
-				} else {
-					group.setAttribute("hidden", "");
-				}
+				group.hidden = !(groupLabelMatches || hasMatchingChild || !cleanQuery);
 			});
 
 			// Handle standalone options outside groups
-			const standaloneOptions = optionsContainer.querySelectorAll(":scope > .ios-select-dialog__option");
-			standaloneOptions.forEach((option) => {
-				const text = option.textContent.toLowerCase();
-				if (text.includes(cleanQuery) || !cleanQuery) {
-					option.removeAttribute("hidden");
-				} else {
-					option.setAttribute("hidden", "");
-				}
+			optionsContainer.querySelectorAll(":scope > .ios-select-dialog__option").forEach((option) => {
+				option.hidden = Boolean(cleanQuery) && !option.textContent.toLowerCase().includes(cleanQuery);
 			});
 		},
 
-		clearDialog() {
-			if (!this.dialog) return;
-
-			this.dialog.querySelector(
-				".ios-select-dialog__options"
-			).replaceChildren();
-		},
-
-		open(select) {
-			if (!this.dialog) {
-				this.createDialog();
-			}
-
-			if (this.dialog.open) {
-				this.close();
-			}
-
-			this.clearDialog();
-			this.dialog.style.height = "";
-
-			const searchInput = this.dialog.querySelector(
-				".ios-select-dialog__search-input"
-			);
-
-			if (searchInput) {
-				searchInput.value = "";
-			}
-
-			this.activeSelect = select;
-
-			this.dialog.classList.remove(
-				"ios-select-dialog--few-options"
-			);
-
-			const optionsContainer = this.dialog.querySelector(
-				".ios-select-dialog__options"
-			);
-
-			const closeButton = this.dialog.querySelector(
-				".ios-select-dialog__close"
-			);
-
+		buildOptions(select) {
+			const fragment = document.createDocumentFragment();
 			const selectedIndex = select.selectedIndex;
-			let optionIndex = 0;
+			let optionCount = 0;
 
-			const addSeparator = (container) => {
+			const appendSeparator = (container) => {
 				const separator = document.createElement("hr");
-
 				separator.className = "ios-select-dialog__separator";
 				separator.setAttribute("role", "separator");
-
 				container.appendChild(separator);
 			};
 
-			const addOption = (option, container, parentGroup = null) => {
+			const appendOption = (option, container, parentGroup = null) => {
 				const optionButton = document.createElement("button");
-
-				const currentIndex = optionIndex;
-
-				const isDisabled =
-					select.disabled ||
-					option.disabled ||
-					Boolean(parentGroup && parentGroup.disabled);
+				const currentIndex = optionCount;
+				const isDisabled = select.disabled || option.disabled || Boolean(parentGroup && parentGroup.disabled);
 
 				optionButton.type = "button";
 				optionButton.className = "ios-select-dialog__option";
 				optionButton.textContent = option.textContent;
 				optionButton.disabled = isDisabled;
 				optionButton.setAttribute("role", "option");
-				optionButton.setAttribute(
-					"aria-selected",
-					currentIndex === selectedIndex ? "true" : "false"
-				);
+				optionButton.setAttribute("aria-selected", currentIndex === selectedIndex ? "true" : "false");
 
 				optionButton.addEventListener("click", () => {
 					if (isDisabled) return;
 
 					select.selectedIndex = currentIndex;
-
-					select.dispatchEvent(
-						new Event("change", {
-							bubbles: true
-						})
-					);
-
+					select.dispatchEvent(new Event("change", { bubbles: true }));
 					this.close();
 				});
 
 				container.appendChild(optionButton);
-				optionIndex += 1;
+				optionCount += 1;
 			};
 
-			const addChild = (child, container, parentGroup = null) => {
+			const appendChild = (child, container, parentGroup = null) => {
 				if (child.tagName === "OPTION") {
-					addOption(child, container, parentGroup);
+					appendOption(child, container, parentGroup);
 				} else if (child.tagName === "HR") {
-					addSeparator(container);
+					appendSeparator(container);
 				}
 			};
 
 			Array.from(select.children).forEach((child) => {
 				if (child.tagName === "OPTGROUP") {
 					const group = document.createElement("div");
-
 					group.className = "ios-select-dialog__group";
 					group.setAttribute("role", "group");
 
 					if (child.label) {
 						group.setAttribute("aria-label", child.label);
+
+						const groupLabel = document.createElement("div");
+						groupLabel.className = "ios-select-dialog__group-label";
+						groupLabel.textContent = child.label;
+						group.appendChild(groupLabel);
 					}
 
 					if (child.disabled) {
 						group.setAttribute("aria-disabled", "true");
 					}
 
-					if (child.label) {
-						const groupLabel = document.createElement("div");
-
-						groupLabel.className = "ios-select-dialog__group-label";
-						groupLabel.textContent = child.label;
-
-						group.appendChild(groupLabel);
-					}
-
 					Array.from(child.children).forEach((groupChild) => {
-						addChild(groupChild, group, child);
+						appendChild(groupChild, group, child);
 					});
 
-					optionsContainer.appendChild(group);
+					fragment.appendChild(group);
 				} else {
-					addChild(child, optionsContainer);
+					appendChild(child, fragment);
 				}
 			});
 
-			if (optionIndex <= 4) {
-				this.dialog.classList.add(
-					"ios-select-dialog--few-options"
-				);
+			return { fragment, optionCount };
+		},
+
+		open(select, byKeyboard = false) {
+			if (!this.dialog) {
+				this.createDialog();
 			}
 
-			history.pushState({ iosSelectOpen: true }, "");
-			this.dialog.showModal();
+			this.activeSelect = select;
+			this.openedByKeyboard = byKeyboard;
 
-			const selectedOption = optionsContainer.querySelector(
-				'[aria-selected="true"]'
-			);
+			const optionsContainer = this.dialog.querySelector(".ios-select-dialog__options");
+			const searchInput = this.dialog.querySelector(".ios-select-dialog__search-input");
+			const closeButton = this.dialog.querySelector(".ios-select-dialog__close");
 
+			// Reset UI and swap options atomically so stale close events can never empty the dialog
+			this.dialog.style.height = "";
+			searchInput.value = "";
+
+			const { fragment, optionCount } = this.buildOptions(select);
+			optionsContainer.replaceChildren(fragment);
+
+			this.dialog.classList.toggle("ios-select-dialog--few-options", optionCount <= 4);
+
+			if (!this.dialog.open) {
+				// Prevent <dialog>.close() from automatically restoring focus onto <select> on touch/mouse
+				if (!byKeyboard && document.activeElement === select) {
+					select.blur();
+				}
+
+				history.pushState({ iosSelectOpen: true }, "");
+				this.dialog.showModal();
+			}
+
+			const selectedOption = optionsContainer.querySelector('[aria-selected="true"]');
 			(selectedOption || closeButton).focus();
 		},
 
 		close() {
 			if (!this.dialog || !this.dialog.open) return;
 
-			this.suppressOpenUntil = Date.now() + 400;
+			const selectToFocus = this.openedByKeyboard ? this.activeSelect : null;
+
+			this.activeSelect = null;
+			this.openedByKeyboard = false;
+			this.suppressOpenUntil = Date.now() + REOPEN_COOLDOWN_MS;
 			this.dialog.close();
+
+			if (selectToFocus) {
+				selectToFocus.focus({ preventScroll: true });
+			}
 		}
 	};
 
