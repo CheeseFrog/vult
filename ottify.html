@@ -516,6 +516,16 @@
 						<option value="scribe">Scribe.js</option>
 					</select>
 				</div>
+				<div class="ios-row ios-select-row" id="ocrLangRow">
+					<div class="ios-row-label">OCR Language</div>
+					<div class="ios-row-control">
+						<div class="ios-select-wrapper">
+							<span id="ocrLangDisplay" class="ios-select-display">English</span>
+							<span class="material-symbols-rounded">chevron_right</span>
+						</div>
+					</div>
+					<select id="setOcrLang" class="ios-select-overlay"></select>
+				</div>
 			</div>
 
 			<div class="ios-list">
@@ -828,6 +838,82 @@ function getUniqueTitle(baseTitle, existingTitles) {
 	return `${trimmed} (${counter})`;
 }
 
+// Supported Tesseract/Scribe ISO 639-3 traineddata codes (English pinned first)
+const OCR_LANGUAGES = [
+	{ code: 'eng', label: 'English' },
+	{ code: 'afr', label: 'Afrikaans' },
+	{ code: 'sqi', label: 'Albanian' },
+	{ code: 'amh', label: 'Amharic' },
+	{ code: 'ara', label: 'Arabic' },
+	{ code: 'ben', label: 'Bengali' },
+	{ code: 'bul', label: 'Bulgarian' },
+	{ code: 'cat', label: 'Catalan' },
+	{ code: 'chi_sim', label: 'Chinese (Simplified)' },
+	{ code: 'chi_tra', label: 'Chinese (Traditional)' },
+	{ code: 'hrv', label: 'Croatian' },
+	{ code: 'ces', label: 'Czech' },
+	{ code: 'dan', label: 'Danish' },
+	{ code: 'nld', label: 'Dutch' },
+	{ code: 'est', label: 'Estonian' },
+	{ code: 'fin', label: 'Finnish' },
+	{ code: 'fra', label: 'French' },
+	{ code: 'deu', label: 'German' },
+	{ code: 'ell', label: 'Greek' },
+	{ code: 'guj', label: 'Gujarati' },
+	{ code: 'heb', label: 'Hebrew' },
+	{ code: 'hin', label: 'Hindi' },
+	{ code: 'hun', label: 'Hungarian' },
+	{ code: 'isl', label: 'Icelandic' },
+	{ code: 'ind', label: 'Indonesian' },
+	{ code: 'gle', label: 'Irish' },
+	{ code: 'ita', label: 'Italian' },
+	{ code: 'jpn', label: 'Japanese' },
+	{ code: 'kan', label: 'Kannada' },
+	{ code: 'kor', label: 'Korean' },
+	{ code: 'lat', label: 'Latin' },
+	{ code: 'lav', label: 'Latvian' },
+	{ code: 'lit', label: 'Lithuanian' },
+	{ code: 'msa', label: 'Malay' },
+	{ code: 'mal', label: 'Malayalam' },
+	{ code: 'mar', label: 'Marathi' },
+	{ code: 'nep', label: 'Nepali' },
+	{ code: 'nor', label: 'Norwegian' },
+	{ code: 'fas', label: 'Persian' },
+	{ code: 'pol', label: 'Polish' },
+	{ code: 'por', label: 'Portuguese' },
+	{ code: 'pan', label: 'Punjabi' },
+	{ code: 'ron', label: 'Romanian' },
+	{ code: 'rus', label: 'Russian' },
+	{ code: 'srp', label: 'Serbian' },
+	{ code: 'srp_latn', label: 'Serbian (Latin)' },
+	{ code: 'slk', label: 'Slovak' },
+	{ code: 'slv', label: 'Slovenian' },
+	{ code: 'spa', label: 'Spanish' },
+	{ code: 'swa', label: 'Swahili' },
+	{ code: 'swe', label: 'Swedish' },
+	{ code: 'tgl', label: 'Tagalog' },
+	{ code: 'tam', label: 'Tamil' },
+	{ code: 'tel', label: 'Telugu' },
+	{ code: 'tha', label: 'Thai' },
+	{ code: 'tur', label: 'Turkish' },
+	{ code: 'ukr', label: 'Ukrainian' },
+	{ code: 'urd', label: 'Urdu' },
+	{ code: 'vie', label: 'Vietnamese' },
+	{ code: 'cym', label: 'Welsh' },
+	{ code: 'yid', label: 'Yiddish' }
+];
+
+// Normalizes state.ocrLang (string, "+"-delimited string, or array) into a non-empty array of codes
+function getOcrLanguages() {
+	if (Array.isArray(state.ocrLang)) {
+		const list = state.ocrLang.map(c => String(c || '').trim()).filter(Boolean);
+		return list.length ? list : ['eng'];
+	}
+	const raw = String(state.ocrLang || 'eng').trim();
+	const list = raw.split('+').map(c => c.trim()).filter(Boolean);
+	return list.length ? list : ['eng'];
+}
+
 // Removes end-of-line hyphenation and single line breaks while preserving double line breaks as paragraphs
 function processOcrText(rawText) {
 	if (!rawText) return '';
@@ -835,9 +921,11 @@ function processOcrText(rawText) {
 	const paragraphs = normalized
 		.split(/\n\s*\n/)
 		.map(para => {
-			// Join words split by end-of-line hyphenation
-			let cleaned = para.replace(/([A-Za-z0-9\u00C0-\u024F])-\s*\n\s*([A-Za-z0-9\u00C0-\u024F])/g, '$1$2');
+			// Join words split by end-of-line hyphenation (supports Unicode letters and digits)
+			let cleaned = para.replace(/([\p{L}\p{N}])-\s*\n\s*([\p{L}\p{N}])/gu, '$1$2');
 			cleaned = cleaned.replace(/-\s*\n\s*/g, '');
+			// Collapse single line breaks without inserting spaces between adjacent CJK characters
+			cleaned = cleaned.replace(/([\u3000-\u303F\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF])\s*\n\s*(?=[\u3000-\u303F\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF])/g, '$1');
 			// Collapse remaining single line breaks and excess whitespace within the paragraph
 			cleaned = cleaned.replace(/\n+/g, ' ').replace(/\s+/g, ' ').trim();
 			return cleaned;
@@ -846,29 +934,170 @@ function processOcrText(rawText) {
 	return paragraphs.join('\n\n');
 }
 
-// Splits cleaned page text into 1-indexed sentences and records paragraph break indices
+// Abbreviations that rarely end a sentence even before a capitalized word, name, or number
+const SENTENCE_NON_BREAKING_ABBREVS = new Set([
+	// English titles & honorifics
+	'mr', 'mrs', 'ms', 'mx', 'dr', 'prof', 'rev', 'fr', 'hon', 'gen', 'col', 'capt', 'maj', 'lt', 'sgt', 'cpl', 'pvt', 'adm', 'sen', 'rep', 'gov', 'pres', 'st',
+	// References, units & scholarly terms
+	'no', 'nos', 'num', 'nr', 'vol', 'vols', 'ch', 'chap', 'sec', 'art', 'cap', 'fig', 'figs', 'eq', 'tab', 'pp', 'pg', 'cf', 'vs', 'al', 'et', 'approx', 'est', 'tel', 'ext', 'dept', 'ed', 'eds', 'trans', 'ca', 'ff',
+	// Common multi-dot / mid-sentence Latin & English abbreviations
+	'e.g', 'i.e', 'n.b', 'v.s', 'a.k.a', 'w.r.t',
+	// Places, addresses, months & days
+	'ave', 'blvd', 'rd', 'ln', 'mt', 'ft', 'jan', 'feb', 'mar', 'apr', 'jun', 'jul', 'aug', 'sep', 'sept', 'oct', 'nov', 'dec', 'mon', 'tue', 'tues', 'wed', 'thu', 'thur', 'thurs', 'fri', 'sat', 'sun',
+	// French, German & Spanish common abbreviations
+	'mme', 'mlle', 'mgr', 'av', 'bd', 'sr', 'sra', 'srta', 'dña', 'pág', 'págs', 'núm', 'hr', 'str', 'vgl', 'hrsg', 'z.b', 'd.h', 'u.a'
+]);
+
+const SENTENCE_CLOSING_CHARS = new Set(['"', "'", '”', '’', '»', '›', ')', ']', '}', '」', '』', '】', '〉', '》']);
+const SENTENCE_OPENING_CHARS = new Set(['"', "'", '“', '‘', '«', '‹', '(', '[', '{', '「', '『', '【', '〈', '《']);
+const SENTENCE_NO_SPACE_TERMINATORS = new Set(['。', '！', '？', '।', '॥', '։', '።']);
+const SENTENCE_SPACE_TERMINATORS = new Set(['.', '!', '?', '…', '؟']);
+const SENTENCE_CONTINUATION_PUNCT = new Set([',', ';', ':']);
+
+function isLowercaseChar(ch) {
+	return Boolean(ch) && ch === ch.toLowerCase() && ch !== ch.toUpperCase();
+}
+
+// Splits page text into 1-indexed sentences with exact character offsets and paragraph break indices (lookbehind-free for iOS 15 compatibility)
 function parsePageSentences(cleanedText) {
 	const sentences = [null]; // 1-indexed to match vult verse indexing
+	const ranges = [null];
 	const breakSet = new Set();
 	if (!cleanedText || !cleanedText.trim()) {
-		return { sentences, breakSet };
+		return { sentences, breakSet, ranges };
 	}
 
-	const paragraphs = cleanedText.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
-	paragraphs.forEach((para, pIdx) => {
-		// Split only when period(s) (with optional trailing quotes/brackets) precede whitespace or end of paragraph
-		const parts = para.match(/(?:[^.]|\.(?!["'”’)\]]*(?:\s|$)))+(?:\.+["'”’)\]]*)?/g) || [para]; // const parts = para.split(/(?<=\.+["'”’)\]]*)\s+/);
-		parts.forEach(part => {
-			const s = part.trim();
-			if (s) sentences.push(s);
-		});
+	// Locate non-empty paragraph spans directly inside cleanedText so offsets remain exact
+	const paraSpans = [];
+	const breakRegex = /\r?\n[ \t\f\v]*\r?\n(?:\s*\r?\n)*/g;
+	let cursor = 0;
+	let match;
+	while ((match = breakRegex.exec(cleanedText)) !== null) {
+		if (match.index > cursor) paraSpans.push({ start: cursor, end: match.index });
+		cursor = match.index + match[0].length;
+	}
+	if (cursor < cleanedText.length) paraSpans.push({ start: cursor, end: cleanedText.length });
+
+	const validParas = paraSpans
+		.map(span => {
+			let s = span.start;
+			let e = span.end;
+			while (s < e && /\s/.test(cleanedText[s])) s++;
+			while (e > s && /\s/.test(cleanedText[e - 1])) e--;
+			return { start: s, end: e };
+		})
+		.filter(span => span.end > span.start);
+
+	validParas.forEach((paraSpan, pIdx) => {
+		const para = cleanedText.slice(paraSpan.start, paraSpan.end);
+		let sentStart = 0;
+		let i = 0;
+
+		const pushSentence = (localEnd) => {
+			let s = sentStart;
+			let e = localEnd;
+			while (s < e && /\s/.test(para[s])) s++;
+			while (e > s && /\s/.test(para[e - 1])) e--;
+			if (e > s) {
+				sentences.push(para.slice(s, e));
+				ranges.push({ start: paraSpan.start + s, end: paraSpan.start + e });
+			}
+		};
+
+		while (i < para.length) {
+			const ch = para[i];
+			const isNoSpaceTerm = SENTENCE_NO_SPACE_TERMINATORS.has(ch);
+			const isSpaceTerm = SENTENCE_SPACE_TERMINATORS.has(ch);
+			if (!isNoSpaceTerm && !isSpaceTerm) {
+				i++;
+				continue;
+			}
+
+			// Consume consecutive terminator characters (e.g. "...", "?!", "!!")
+			let termEnd = i + 1;
+			while (termEnd < para.length && (SENTENCE_NO_SPACE_TERMINATORS.has(para[termEnd]) || SENTENCE_SPACE_TERMINATORS.has(para[termEnd]))) {
+				termEnd++;
+			}
+			const termStr = para.slice(i, termEnd);
+			const hasNoSpaceTerm = Array.from(termStr).some(c => SENTENCE_NO_SPACE_TERMINATORS.has(c));
+
+			// Consume any closing quotes or brackets immediately attached to the terminator
+			let closeEnd = termEnd;
+			while (closeEnd < para.length && SENTENCE_CLOSING_CHARS.has(para[closeEnd])) {
+				closeEnd++;
+			}
+
+			// Skip trailing whitespace after the terminator/closing punctuation
+			let nextIdx = closeEnd;
+			while (nextIdx < para.length && /\s/.test(para[nextIdx])) {
+				nextIdx++;
+			}
+			const hadWhitespace = nextIdx > closeEnd;
+
+			// Reached end of paragraph -> tail flush handles the final sentence
+			if (nextIdx >= para.length) {
+				i = nextIdx;
+				continue;
+			}
+
+			// Space-required terminators must be followed by whitespace (prevents splitting decimals, URLs, emails, and internal dots)
+			if (!hasNoSpaceTerm && !hadWhitespace) {
+				i = closeEnd;
+				continue;
+			}
+
+			// Locate the first content character of the candidate next sentence (past opening quotes/brackets)
+			let contentIdx = nextIdx;
+			while (contentIdx < para.length && SENTENCE_OPENING_CHARS.has(para[contentIdx])) {
+				contentIdx++;
+			}
+			const nextContentChar = contentIdx < para.length ? para[contentIdx] : para[nextIdx];
+
+			let shouldSplit = true;
+
+			if (!hasNoSpaceTerm) {
+				// Never split before lowercase words (handles dialogue tags like "Wait!" she said. and mid-sentence ellipses) or continuation punctuation
+				if (isLowercaseChar(nextContentChar) || SENTENCE_CONTINUATION_PUNCT.has(nextContentChar)) {
+					shouldSplit = false;
+				} else if (termStr === '.') {
+					const prefix = para.slice(0, i);
+					const tokenMatch = prefix.match(/([\p{L}\p{N}.]+)$/u);
+					if (tokenMatch) {
+						const rawToken = tokenMatch[1];
+						const cleanToken = rawToken.replace(/^\.+|\.+$/g, '');
+						const lowerToken = cleanToken.toLowerCase();
+						const tokenStart = prefix.length - rawToken.length;
+						const isSingleLetterInitial = cleanToken.length === 1 && /^\p{L}$/u.test(cleanToken);
+						const isLeadingListNumber = /^\d+$/.test(cleanToken) && para.slice(0, tokenStart).trim() === '';
+
+						if (SENTENCE_NON_BREAKING_ABBREVS.has(lowerToken) || isSingleLetterInitial || isLeadingListNumber) {
+							shouldSplit = false;
+						}
+					}
+				}
+			}
+
+			if (shouldSplit) {
+				pushSentence(closeEnd);
+				sentStart = nextIdx;
+				i = nextIdx;
+			} else {
+				i = closeEnd;
+			}
+		}
+
+		// Emit remaining text in the paragraph
+		if (sentStart < para.length) {
+			pushSentence(para.length);
+		}
+
 		// Mark paragraph break after the last sentence of every paragraph except the final one
-		if (pIdx < paragraphs.length - 1 && sentences.length > 1) {
+		if (pIdx < validParas.length - 1 && sentences.length > 1) {
 			breakSet.add(sentences.length - 1);
 		}
 	});
 
-	return { sentences, breakSet };
+	return { sentences, breakSet, ranges };
 }
 
 /* =========================================
@@ -882,6 +1111,7 @@ let state = {
 	rate: 1,
 	pitch: 1,
 	ocrEngine: 'tesseract',
+	ocrLang: 'eng',
 	resumeOnLoad: true,
 	welcomeDismissed: false,
 	books: [],
@@ -892,6 +1122,7 @@ let state = {
 let currentBookId = null;
 let currentPageIndex = -1;
 let currentPageSentences = [null];
+let currentPageSentenceRanges = [null];
 let playingIndex = -1;
 let selectedVerses = new Set();
 let isEditingPage = false;
@@ -1092,6 +1323,7 @@ function init() {
 	if (state.welcomeDismissed) {
 		document.documentElement.classList.add('welcome-dismissed');
 	}
+	populateOcrLanguages();
 	applySettings();
 	checkSpeechSupport();
 	setupAudioControls();
@@ -1213,6 +1445,7 @@ function loadState() {
 	if (!Array.isArray(state.bookmarks)) state.bookmarks = [];
 	if (!Array.isArray(state.recentLocations)) state.recentLocations = [];
 	if (!state.ocrEngine) state.ocrEngine = 'tesseract';
+	if (!state.ocrLang) state.ocrLang = 'eng';
 
 	// Ensure every bookmark has a stable ID for drag-to-delete and reordering
 	let idsAdded = false;
@@ -1620,7 +1853,9 @@ async function runTesseractOcr(file, jobId) {
 	if (typeof Tesseract === 'undefined') {
 		throw new Error('Tesseract.js library is unavailable.');
 	}
-	const worker = await Tesseract.createWorker('eng');
+	const langs = getOcrLanguages();
+	const langArg = langs.length === 1 ? langs[0] : langs;
+	const worker = await Tesseract.createWorker(langArg);
 	activeOcrCleanup = async () => {
 		try { await worker.terminate(); } catch (e) {}
 	};
@@ -1677,7 +1912,7 @@ async function runScribeOcr(file, jobId) {
 		return '';
 	}
 	try {
-		const output = await scribeLib.extractText([file]);
+		const output = await scribeLib.extractText([file], getOcrLanguages());
 		if (Array.isArray(output)) return output.join('\n\n');
 		return typeof output === 'string' ? output : (output && output.text ? output.text : '');
 	} finally {
@@ -2175,7 +2410,7 @@ function initDragAndDrop(listEl, items, options) {
 		forceFallback: true,
 		fallbackOnBody: true,
 		fallbackTolerance: 6,
-		delay: 150,
+		delay: 100,
 		delayOnTouchOnly: true,
 		onStart: (evt) => {
 			if (isRenamingBookTitle) finishBookTitleRename(true);
@@ -2702,6 +2937,7 @@ function openPage(bookId, pageIndex, scrollToVerse = false, targetVerseNum = nul
 
 	const parsed = parsePageSentences(page.text);
 	currentPageSentences = parsed.sentences;
+	currentPageSentenceRanges = parsed.ranges;
 
 	if (currentPageSentences.length <= 1) {
 		createEl('p', { className: 'subtitle', innerText: 'No text on this page. Tap edit to add text.' }, versesContainer);
@@ -2770,6 +3006,24 @@ function enterReaderEditMode() {
 	const book = getCurrentBook();
 	if (!book || currentPageIndex < 0 || !book.pages[currentPageIndex]) return;
 
+	// Resolve target sentence before stopping playback or clearing selection (mirrors togglePlay priority)
+	let targetIdx = 1;
+	const playingEl = document.querySelector('.verse.playing');
+	if (playingEl) {
+		const vMatch = playingEl.id.match(/^v(\d+)$/);
+		if (vMatch) targetIdx = parseInt(vMatch[1], 10);
+	} else if (playingIndex !== -1) {
+		targetIdx = playingIndex;
+	} else if (selectedVerses.size > 0) {
+		targetIdx = Math.min(...Array.from(selectedVerses));
+	}
+
+	const pageText = book.pages[currentPageIndex].text || '';
+	const targetRange = currentPageSentenceRanges[targetIdx];
+	const rawCaretPos = targetRange ? Math.max(0, Math.min(targetRange.start, pageText.length)) : 0;
+	// Normalize CRLF offsets because <textarea>.value converts line endings to "\n"
+	const caretPos = pageText.slice(0, rawCaretPos).replace(/\r\n?/g, '\n').length;
+
 	// Stop any active playback and clear verse selection
 	cancelSpeech();
 	playingIndex = -1;
@@ -2806,14 +3060,32 @@ function enterReaderEditMode() {
 	const textarea = createEl('textarea', {
 		id: 'editPageBodyInput',
 		className: 'edit-body-textarea',
-		value: page.text || '',
+		value: pageText,
 		placeholder: 'Enter page text (separate paragraphs with a blank line)...'
 	}, container);
 	textarea.setAttribute('dir', 'auto');
 
-	textarea.focus();
-	textarea.setSelectionRange(0, 0);
-	textarea.scrollTop = 0;
+	if (caretPos > 0) {
+		const fullText = textarea.value;
+		const padBottom = parseFloat(getComputedStyle(textarea).paddingBottom) || 0;
+		textarea.value = fullText.slice(0, caretPos);
+		const caretBottomY = Math.max(0, textarea.scrollHeight - padBottom);
+		textarea.value = fullText;
+		const targetScrollTop = Math.max(0, caretBottomY - (textarea.clientHeight / 3));
+
+		textarea.focus();
+		textarea.setSelectionRange(caretPos, caretPos);
+		textarea.scrollTop = targetScrollTop;
+		requestAnimationFrame(() => {
+			if (isEditingPage && document.activeElement === textarea) {
+				textarea.scrollTop = targetScrollTop;
+			}
+		});
+	} else {
+		textarea.focus();
+		textarea.setSelectionRange(0, 0);
+		textarea.scrollTop = 0;
+	}
 }
 
 function cancelReaderEditMode() {
@@ -3173,6 +3445,13 @@ function syncSettingsUI() {
 	$('setOcrEngine').value = state.ocrEngine || 'tesseract';
 	syncSelectDisplay($('setOcrEngine'), $('ocrEngineDisplay'));
 
+	const ocrLangSelect = $('setOcrLang');
+	ocrLangSelect.value = state.ocrLang || 'eng';
+	if (ocrLangSelect.selectedIndex === -1) {
+		ocrLangSelect.value = 'eng';
+	}
+	syncSelectDisplay(ocrLangSelect, $('ocrLangDisplay'));
+
 	if (synth) {
 		$('setVoice').value = state.voiceURI || '';
 		syncSelectDisplay($('setVoice'), $('voiceDisplay'));
@@ -3236,6 +3515,19 @@ function populateVoices() {
 	if (synth.onvoiceschanged !== undefined) synth.onvoiceschanged = load;
 }
 
+function populateOcrLanguages() {
+	const select = $('setOcrLang');
+	if (!select) return;
+	select.innerHTML = '';
+	OCR_LANGUAGES.forEach((lang, idx) => {
+		createEl('option', { value: lang.code, innerText: lang.label }, select);
+		if (idx === 0) createEl('hr', {}, select);
+	});
+	select.value = state.ocrLang || 'eng';
+	if (select.selectedIndex === -1) select.value = 'eng';
+	syncSelectDisplay(select, $('ocrLangDisplay'));
+}
+
 $('setTheme').addEventListener('change', (e) => {
 	state.theme = e.target.value;
 	saveState();
@@ -3263,6 +3555,12 @@ $('setOcrEngine').addEventListener('change', (e) => {
 	state.ocrEngine = e.target.value;
 	saveState();
 	syncSelectDisplay(e.target, $('ocrEngineDisplay'));
+});
+
+$('setOcrLang').addEventListener('change', (e) => {
+	state.ocrLang = e.target.value;
+	saveState();
+	syncSelectDisplay(e.target, $('ocrLangDisplay'));
 });
 
 if (window.matchMedia) {
