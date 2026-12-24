@@ -504,7 +504,7 @@
 					</div>
 				</label>
 				<div class="ios-row ios-select-row">
-					<div class="ios-row-label">OCR engine</div>
+					<div class="ios-row-label">OCR Engine</div>
 					<div class="ios-row-control">
 						<div class="ios-select-wrapper">
 							<span id="ocrEngineDisplay" class="ios-select-display">Tesseract.js</span>
@@ -520,11 +520,11 @@
 
 			<div class="ios-list">
 				<div class="ios-row" onclick="exportData()">
-					<div class="ios-row-label">Export</div>
+					<div class="ios-row-label">Export Library</div>
 					<span class="material-symbols-rounded text-muted">upload</span>
 				</div>
 				<div class="ios-row" onclick="$('importDataInput').click()">
-					<div class="ios-row-label">Import</div>
+					<div class="ios-row-label">Import Library</div>
 					<span class="material-symbols-rounded text-muted">download</span>
 					<input type="file" id="importDataInput" style="display: none;" accept=".json" onchange="importData(event)">
 				</div>
@@ -2026,7 +2026,7 @@ async function publishUpload() {
 			setUploadError(
 				(err && err.isConversionError)
 					? err.message
-					: "OCR failed. Check connection or switch OCR engine."
+					: "Check connection or switch OCR engine."
 			);
 		}
 	} finally {
