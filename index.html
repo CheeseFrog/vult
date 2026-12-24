@@ -139,7 +139,7 @@
 		}
 
 		/* Fade Up Animation for Views */
-		@keyframes fadeUp { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1);} }
+		@keyframes fadeUp { from { opacity: 0; transform: translateY(12px) scale(.98); } to { visibility: visible; opacity: 1; transform: translateY(0) scale(1);} }
 		@keyframes fadeDown { from { opacity: 0; transform: translateY(-50%); } to { opacity: 1; transform: translateY(0);} }
 		@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 		@keyframes fadeInStretch { from { transform: scale(.9); opacity: 0; } to { opacity: 1; } }
@@ -150,7 +150,7 @@
 		/* --- Welcome Screen View --- */
 		#app-welcome { background-color: var(--bg-color); display: flex; justify-content: center; align-items: center; z-index: var(--z-modal); padding: 25px; overflow: hidden; }
 		.welcome-content { max-width: 500px; max-height: 98vh; text-align: center; display: flex; flex-direction: column; gap: 3dvh; opacity: 0; animation: fadeUp 2s .25s var(--ease-out) forwards; }
-		.welcome-actions, .welcome-content > .subtitle { opacity: 0; transform: translateY(50dvh); animation: fadeUp .5s 2.25s var(--ease-out) forwards;  }
+		.welcome-actions, .welcome-content > .subtitle { opacity: 0; visibility: hidden; animation: fadeUp .5s 2.25s var(--ease-out) forwards;  }
 		.welcome-icon { font-size: 4.5rem; font-weight: 600; line-height: 1; }
 		.welcome-quote { font-family: var(--base-serif); font-size: 1.2rem; line-height: 1.6; color: var(--text-color); font-weight: 300; }
 		.welcome-quote em { color: color-mix(var(--primary-color), var(--text-color) 33%); font-weight: 600; }
@@ -199,7 +199,7 @@
 
 		/* iOS Settings Lists */
 		.ios-list { border-radius: var(--radius-md); overflow: hidden; margin-bottom: 20px; border: 1px solid var(--border-color); }
-		.ios-list:last-of-type { margin-bottom: 0; }
+		.ios-list:has(+ .ios-list[style*="display: none"]:last-of-type), .ios-list:last-of-type { margin-bottom: 0; }
 		.ios-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 15px; min-height: 48px; border-bottom: 1px solid var(--border-color); background: var(--surface-color); cursor: pointer; transition: background var(--dur) var(--ease-out); position: relative; }
 		.ios-row:active { background: var(--surface-color-active); }
 		.ios-row:last-child { border-bottom-color: transparent; }
@@ -589,7 +589,7 @@
 					</div>
 				</label>
 			</div>
-			<div class="ios-list">
+			<div class="ios-list" id="installListRowContainer">
 				<div class="ios-row" id="installRowContainer" onclick="handleInstallClick()">
 					<div class="ios-row-label">Install to Home Screen</div>
 					<div class="ios-row-control">
@@ -1141,7 +1141,7 @@ async function handleInstallClick() {
 		const { outcome } = await deferredPrompt.userChoice;
 		if (outcome === 'accepted') {
 			deferredPrompt = null;
-			$('installRowContainer').style.display = 'none';
+			$('installListRowContainer').style.display = 'none';
 		}
 	} else {
 		showToast("App can be installed from your browser menu.");
@@ -2567,7 +2567,7 @@ function openSettings() {
 
 	if (synth) populateVoices();
 	
-	$('installRowContainer').style.display = isRunningStandalone() ? 'none' : 'flex'; // isIOSDevice
+	$('installListRowContainer').style.display = isRunningStandalone() ? 'none' : ''; // isIOSDevice
 	openModal('settingsModal', 'modal-settings');
 }
 
